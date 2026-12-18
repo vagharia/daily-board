@@ -1,98 +1,189 @@
-"""Airspace warnings for the region from Safe Airspace (safeairspace.net, run by OPSGROUP): each country's
-risk level, its current summary and the list of official warnings in force (state NOTAMs, EASA conflict
-zone bulletins, FAA advisories) with issue and expiry dates. Refreshed about once an hour.
+"""Airspace warnings for the region from the official sources themselves:
 
-Raw NOTAM services (FAA NOTAM Search, DINS) refuse requests from GitHub's servers, which is why this
-curated source is used: it lists the same official warnings and is updated as they are issued."""
+- EASA's Conflict Zone Information Bulletins (CZIBs; easa.europa.eu): the active bulletins, each for one airspace,
+  with its issue, revision and valid-until dates.
+- The FAA's "Prohibitions, Restrictions and Notices" page (faa.gov): US bans (SFARs, prohibitory KICZ NOTAMs) and
+  advisories, by country.
+
+Safe Airspace (OPSGROUP), the source until November 2026, became members-only. Raw NOTAM services (FAA NOTAM
+Search, DINS) refuse requests from GitHub's servers. EASA's site sometimes answers GitHub's servers with an anti-bot
+page: the last good list is kept and tried again later (bulletins change every few weeks).
+
+Level of an airspace (1 is the worst): a US ban → 1 (do not fly); an EASA bulletin → 2 (danger exists); a US
+advisory only → 3 (caution)."""
 import re
-import time
 from datetime import datetime, timezone
 
-from bs4 import BeautifulSoup, Comment
+from bs4 import BeautifulSoup
 
 from . import http
 from .util import log, now
 
-BASE = "https://safeairspace.net/"
-COUNTRIES = {   # slug -> (fa, en, core)
+EASA_URL = "https://www.easa.europa.eu/en/domains/air-operations/czibs"
+EASA_BASE = "https://www.easa.europa.eu"
+FAA_URL = "https://www.faa.gov/air_traffic/publications/us_restrictions"
+FAA_BASE = "https://www.faa.gov/air_traffic/publications/us_restrictions/"
+
+COUNTRIES = {   # id -> (fa, en, core)
     "iran": ("ایران", "Iran", True), "iraq": ("عراق", "Iraq", True), "israel": ("اسرائیل", "Israel", True),
     "lebanon": ("لبنان", "Lebanon", True), "syria": ("سوریه", "Syria", False), "jordan": ("اردن", "Jordan", False),
     "saudi-arabia": ("عربستان", "Saudi Arabia", True), "kuwait": ("کویت", "Kuwait", True),
     "bahrain": ("بحرین", "Bahrain", True), "qatar": ("قطر", "Qatar", True),
     "united-arab-emirates": ("امارات", "UAE", True), "oman": ("عمان", "Oman", True), "yemen": ("یمن", "Yemen", True),
+    "gulf": ("خلیج فارس و دریای عمان", "Persian Gulf and Gulf of Oman", True),
 }
-LEVELS = {"one": 1, "two": 2, "three": 3, "four": 4}
+# which airspace a title names ("Gulf of Oman" is the gulf, not Oman)
+_NAMES = [
+    ("gulf", r"persian gulf|gulf of oman"), ("iran", r"\biran"), ("iraq", r"\biraq"), ("israel", r"\bisrael"),
+    ("lebanon", r"\blebanon"), ("syria", r"\bsyria"), ("jordan", r"\bjordan"), ("saudi-arabia", r"\bsaudi"),
+    ("kuwait", r"\bkuwait"), ("bahrain", r"\bbahrain"), ("qatar", r"\bqatar"),
+    ("united-arab-emirates", r"united arab emirates|\buae\b"), ("yemen", r"\byemen"),
+]
 LEVEL_TXT = {1: ("پرواز نکنید", "Do not fly"), 2: ("خطر وجود دارد", "Danger exists"), 3: ("احتیاط", "Caution"),
              4: ("اطلاع", "Information")}
-REFRESH = 55 * 60
+REFRESH = 55 * 60            # the combined block
+EASA_EVERY = 3 * 3600        # a good EASA list is fetched again after this; a failed try is retried each REFRESH
+FAA_EVERY = 6 * 3600
 
 
-def _date(s):
-    s = (s or "").strip()
-    for fmt in ("%d %b %Y", "%d %B %Y"):
-        try:
-            return int(datetime.strptime(s, fmt).replace(tzinfo=timezone.utc).timestamp())
-        except ValueError:
-            continue
-    return None
-
-
-def _clean(s):
-    return re.sub(r"\s+", " ", s or "").strip()
-
-
-def parse_country(html, slug):
-    soup = BeautifulSoup(html, "lxml")
-    out = {"id": slug, "level": None, "summary": "", "warnings": []}
-    h = soup.select_one("h3[class*=page-country-summary-risk-level]")
-    if h:
-        m = re.search(r"Risk Level:\s*(\w+)", h.get_text(" ", strip=True), re.I)
-        if m:
-            out["level"] = LEVELS.get(m.group(1).lower()) or (int(m.group(1)) if m.group(1).isdigit() else None)
-    body = soup.select_one(".page-country-summary-content")
-    if body:
-        first = []
-        for node in body.children:
-            if getattr(node, "name", None) == "br" and first and first[-1] == "\n":
-                break                                          # the first paragraph ends at <br><br>
-            first.append("\n" if getattr(node, "name", None) == "br" else
-                         (node.get_text(" ") if hasattr(node, "get_text") else str(node)))
-        out["summary"] = _clean("".join(first))[:600]
-    table = None
-    head = soup.find(string=re.compile(r"Current warnings list", re.I))
-    if head:
-        table = head.find_parent().find_next("table")
-    if table:
-        for tr in table.find_all("tr"):
-            tds = tr.find_all("td")
-            if len(tds) < 4:
-                continue
-            a = tds[1].find("a")
-            w = {"src": _clean(tds[0].get_text()), "ref": _clean(tds[1].get_text()),
-                 "issued": _date(tds[2].get_text()), "until": _clean(tds[3].get_text()),
-                 "url": a["href"] if a and a.get("href", "").startswith("http") else ""}
-            w["until_t"] = _date(w["until"])
-            nxt = tr.next_sibling
-            while nxt is not None and not getattr(nxt, "name", None) and not isinstance(nxt, Comment):
-                nxt = nxt.next_sibling
-            if isinstance(nxt, Comment):                       # the plain-language line sits in a comment
-                note = BeautifulSoup(str(nxt), "lxml").get_text(" ", strip=True)
-                w["note"] = _clean(note)[:300]
-            if w["src"] or w["ref"]:
-                out["warnings"].append(w)
-    out["warnings"].sort(key=lambda w: -(w["issued"] or 0))
+def places(title):
+    t = (title or "").lower()
+    out = []
+    for pid, rx in _NAMES:
+        if re.search(rx, t):
+            out.append(pid)
+            t = re.sub(rx, " ", t)
     return out
 
 
-FRESH = 30 * 86400
+def _dmy(s):
+    try:
+        return int(datetime.strptime((s or "").strip(), "%d/%m/%Y").replace(tzinfo=timezone.utc).timestamp())
+    except ValueError:
+        return None
+
+
+def parse_easa(html):
+    """The active CZIBs: [{ref, title, issued, revised, until_t, url}]. None when the page isn't the list
+    (an anti-bot page)."""
+    soup = BeautifulSoup(html, "lxml")
+    tables = [tb for tb in soup.find_all("table")
+              if tb.find("caption") and re.search(r"\bActive\b", tb.find("caption").get_text(" ", strip=True))]
+    if not tables:
+        return None
+    out = []
+    for tr in tables[0].find_all("tr"):
+        cell = lambda key: tr.find("td", class_=re.compile(key))  # noqa: E731
+        title_td = cell(r"views-field-title")
+        if not title_td:
+            continue
+        title = (title_td.select_one(".cz-title") or title_td).get_text(" ", strip=True)
+        num = title_td.select_one(".czib_number")
+        a = tr.find("a", href=re.compile(r"/czibs/"))
+        issued = _dmy(cell(r"up-date").get_text()) if cell(r"up-date") else None
+        revised = _dmy(cell(r"revdate").get_text()) if cell(r"revdate") else None
+        out.append({"ref": num.get_text(" ", strip=True) if num else "", "title": title, "issued": issued,
+                    "revised": revised, "until_t": _dmy(cell(r"until").get_text()) if cell(r"until") else None,
+                    "url": (EASA_BASE + a["href"]) if a and a["href"].startswith("/") else (a["href"] if a else "")})
+    return out
+
+
+_FAA_REF = re.compile(r"SFAR\s*\)?\s*\d+|KICZ\s+NOTAM\s+A\d{4}/\d{2}", re.I)
+
+
+def parse_faa(html):
+    """{place id: [{kind: 'ban'|'advisory'|'pointer', ref, text, url}]} for the region's sections."""
+    soup = BeautifulSoup(html, "lxml")
+    out = {}
+    for h in soup.find_all("h2"):
+        ids = places(h.get_text(" ", strip=True))
+        if len(ids) != 1:
+            continue
+        items = []
+        n = h.find_next_sibling()
+        while n is not None and n.name != "h2":
+            for a in (n.find_all("a") if hasattr(n, "find_all") else []):
+                text = re.sub(r"\s+", " ", a.get_text(" ", strip=True)).strip()
+                href = a.get("href") or ""
+                if not text or href.startswith("#") or "back to top" in text.lower():
+                    continue
+                if re.search(r"background information|routing authorization", text, re.I):
+                    continue                     # explanations and US-territory rules, not warnings for the region
+                m = _FAA_REF.search(text)
+                if not m:
+                    continue                     # letters and other papers with no SFAR or NOTAM number
+                ref = re.sub(r"\s+", " ", m.group(0).replace("(", "").replace(")", ""))
+                kind = ("pointer" if re.search(r"pointer", text, re.I) else
+                        "ban" if re.search(r"\bSFAR\b|special federal aviation regulation|prohibit", text, re.I) else
+                        "advisory")
+                url = href if href.startswith("http") else (
+                    "https://www.faa.gov" + href if href.startswith("/") else FAA_BASE + href)
+                items.append({"kind": kind, "ref": ref.upper().replace("SFAR", "SFAR ").replace("  ", " ").strip(),
+                              "text": text[:220], "url": url.replace(" ", "%20")})
+            n = n.find_next_sibling()
+        if items:
+            out.setdefault(ids[0], []).extend(items)
+    return out
+
+
+def _fa_date(t):
+    d = datetime.fromtimestamp(t, timezone.utc)
+    months = ["ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژوئن", "ژوئیه", "اوت", "سپتامبر", "اکتبر", "نوامبر", "دسامبر"]
+    return f"{d.day} {months[d.month - 1]} {d.year}".translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+
+
+def combine(easa, faa, t):
+    """The public list of airspaces from the two sources."""
+    by = {}
+    for z in easa or []:
+        if z.get("until_t") and z["until_t"] + 86400 <= t:
+            continue                                                       # expired
+        for pid in places(z["title"]):
+            if pid in COUNTRIES:
+                by.setdefault(pid, {"easa": [], "faa": []})["easa"].append(z)
+    for pid, items in (faa or {}).items():
+        if pid in COUNTRIES:
+            by.setdefault(pid, {"easa": [], "faa": []})["faa"].extend(items)
+    out = []
+    for pid, src in by.items():
+        fa, en, core = COUNTRIES[pid]
+        ban = [i for i in src["faa"] if i["kind"] == "ban"]
+        adv = [i for i in src["faa"] if i["kind"] == "advisory"]
+        level = 1 if ban else 2 if src["easa"] else 3 if adv else None
+        if level is None:
+            continue
+        warnings, s_en, s_fa = [], [], []
+        for z in src["easa"]:
+            when = z.get("revised") or z.get("issued")
+            warnings.append({"src": "EASA", "ref": z["ref"], "issued": when, "until_t": z.get("until_t"),
+                             "note": z["title"], "note_fa": f"بولتن منطقه درگیری برای {fa}", "url": z["url"]})
+            until_en = datetime.fromtimestamp(z["until_t"], timezone.utc).strftime("%-d %b %Y") if z.get("until_t") else ""
+            s_en.append("EASA (EU) has an active conflict zone bulletin" + (f", valid until {until_en}" if until_en else ""))
+            s_fa.append("آژانس ایمنی هوانوردی اروپا (EASA) بولتن فعال «منطقه درگیری» دارد" +
+                        (f"، معتبر تا {_fa_date(z['until_t'])}" if z.get("until_t") else ""))
+        for i in ban + adv:
+            warnings.append({"src": "FAA", "ref": i["ref"], "issued": None, "until": "ongoing", "note": i["text"],
+                             "note_fa": ("ممنوعیت پرواز برای شرکت‌ها و خلبان‌های آمریکایی" if i["kind"] == "ban"
+                                         else "هشدار احتیاط برای شرکت‌ها و خلبان‌های آمریکایی"), "url": i["url"]})
+        if ban:
+            s_en.append("the FAA bars US operators from (parts of) this airspace")
+            s_fa.append("آمریکا (FAA) پرواز شرکت‌های آمریکایی را در (بخشی از) این حریم هوایی ممنوع کرده است")
+        elif adv:
+            s_en.append("the FAA advises US operators to use caution")
+            s_fa.append("آمریکا (FAA) به شرکت‌های آمریکایی هشدار احتیاط داده است")
+        summary = "; ".join(s_en)
+        url = src["easa"][0]["url"] if src["easa"] else (FAA_URL + "#" + en.split()[0])
+        warnings.sort(key=lambda w: -(w.get("issued") or 0))
+        out.append({"id": pid, "fa": fa, "en": en, "core": core, "level": level, "url": url,
+                    "summary": summary[:1].upper() + summary[1:] + ".", "summary_fa": "؛ ".join(s_fa) + ".",
+                    "warnings": warnings})
+    return out
 
 
 def in_force(w, t):
-    """A warning worth listing: not expired, and either issued in the last month or without an end date."""
+    """A warning still valid (an end date is good through that day)."""
     until = w.get("until_t")
-    if until and until + 86400 <= t:               # an end date is good through that day
-        return False
-    return not until or bool(w.get("issued") and t - w["issued"] <= FRESH)
+    return not (until and until + 86400 <= t)
 
 
 def current(data, t):
@@ -103,65 +194,62 @@ def current(data, t):
     return out
 
 
-def parse_feed(html):
-    soup = BeautifulSoup(html, "lxml")
-    out = []
-    for d in soup.select("div.feed-item[data-feed-item-country]"):
-        a = d.select_one("a[href]")
-        out.append({"country": d.get("data-feed-item-country"), "level": int(d.get("data-feed-item-warn-level") or 0),
-                    "date": _clean((d.select_one(".feed-item-level") or d).get_text()) if d.select_one(".feed-item-level")
-                    else "", "text": _clean((d.select_one(".feed-item-summary") or d).get_text())[:300],
-                    "url": a["href"] if a else ""})
-    return out
+def _get(url):
+    return http.get(url, timeout=30, retries=1,
+                    headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                                           "Chrome/130 Safari/537.36"})
 
 
-def run(state, translate=None):
-    """state caches the result; returns the public 'aviation' block for signals.json."""
+def run(state, translate=None):  # noqa: ARG001 - the summaries are written in both languages here
+    """state caches each source and the combined block; returns the public 'aviation' block for signals.json."""
     t = now()
-    if state.get("data") and t - state.get("fetched", 0) < REFRESH:
+    if state.get("data") and state.get("v") == 2 and t - state.get("fetched", 0) < REFRESH:
         return current(state["data"], t)
-    prev = {c["id"]: c for c in (state.get("data") or {}).get("countries", [])}
-    countries, errors = [], []
-
-    def fetch(slug):
-        r = http.get(BASE + slug + "/", timeout=25, retries=1)
-        return parse_country(r.text, slug)
-
-    for slug, res, err in http.parallel(fetch, list(COUNTRIES), workers=4):
-        fa, en, core = COUNTRIES[slug]
-        if err is not None or not res or res.get("level") is None:
-            errors.append(f"{slug}: {str(err)[:60] if err else 'no level found'}")
-            if slug in prev:
-                countries.append(prev[slug])
-            continue
-        p = prev.get(slug) or {}
-        res.update(fa=fa, en=en, core=core, url=BASE + slug + "/")
-        res["level_fa"], res["level_en"] = LEVEL_TXT.get(res["level"], ("", ""))
-        res["changed"] = p.get("changed")
-        if p.get("level") and p["level"] != res["level"]:
-            res["changed"] = {"t": t, "from": p["level"], "to": res["level"]}
-        res["summary_fa"] = p.get("summary_fa") if p.get("summary") == res["summary"] else None
-        countries.append(res)
-    if translate:
-        todo = [c for c in countries if c.get("summary") and not c.get("summary_fa")]
-        notes = {w["note"] for c in countries for w in c.get("warnings", [])[:4] if w.get("note")}
-        res = translate([c["summary"] for c in todo] + sorted(notes))
-        for c in todo:
-            c["summary_fa"] = res.get(c["summary"])
-        for c in countries:
-            for w in c.get("warnings", [])[:4]:
-                if w.get("note") and res.get(w["note"]):
-                    w["note_fa"] = res[w["note"]]
-    countries.sort(key=lambda c: (c.get("level") or 9, -max([w["issued"] or 0 for w in c["warnings"]] or [0])))
+    if state.get("v") != 2:                                 # the Safe Airspace cache: its levels stay for `changed`
+        old = state.get("data") or {}
+        state.clear()
+        state.update(v=2, prev_levels={c["id"]: c["level"] for c in old.get("countries", []) if c.get("level")})
+    errors = []
+    easa = state.setdefault("easa", {})
+    if t - easa.get("t", 0) >= EASA_EVERY and t - easa.get("tried", 0) >= REFRESH - 60:
+        easa["tried"] = t
+        try:
+            items = parse_easa(_get(EASA_URL).text)
+            if items is None:
+                errors.append("easa: anti-bot page, last list kept")
+            else:
+                easa.update(t=t, items=items)
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"easa: {str(e)[:60]}")
+    faa = state.setdefault("faa", {})
+    if t - faa.get("t", 0) >= FAA_EVERY and t - faa.get("tried", 0) >= REFRESH - 60:
+        faa["tried"] = t
+        try:
+            got = parse_faa(_get(FAA_URL).text)
+            if got:
+                faa.update(t=t, items=got)
+            else:
+                errors.append("faa: no region sections found")
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"faa: {str(e)[:60]}")
+    countries = combine(easa.get("items"), faa.get("items"), t)
+    prev = state.get("prev_levels") or {}
+    old_changed = {c["id"]: c.get("changed") for c in (state.get("data") or {}).get("countries", [])}
     for c in countries:
+        c["level_fa"], c["level_en"] = LEVEL_TXT.get(c["level"], ("", ""))
+        c["changed"] = old_changed.get(c["id"])
+        if prev.get(c["id"]) and prev[c["id"]] != c["level"] and state.get("data"):
+            c["changed"] = {"t": t, "from": prev[c["id"]], "to": c["level"]}
         c["warnings"] = [w for w in c["warnings"] if in_force(w, t)][:6]
         c["new"] = sum(1 for w in c["warnings"] if w.get("issued") and t - w["issued"] <= 3 * 86400)
+    countries.sort(key=lambda c: (c["level"], not c["core"], c["en"]))
+    srcs = [s for s, d in (("EASA", easa), ("FAA", faa)) if d.get("items")]
     data = {"updated": t, "status": "ok" if countries else "fail", "errors": errors[:6], "countries": countries,
-            "source": "Safe Airspace (OPSGROUP)"}
+            "source": " + ".join(srcs), "easa_t": easa.get("t"), "faa_t": faa.get("t")}
     if countries:
-        state.update(fetched=t, data=data)
-    log(f"aviation: {len(countries)} countries, levels "
-        f"{ {c['id']: c['level'] for c in countries} }, errors={len(errors)}")
+        state.update(fetched=t, data=data, prev_levels={c["id"]: c["level"] for c in countries})
+    log(f"aviation: {len(countries)} airspaces, levels { {c['id']: c['level'] for c in countries} }, "
+        f"easa={len(easa.get('items') or [])} faa={len(faa.get('items') or {})} errors={errors}")
     return data
 
 
@@ -176,11 +264,5 @@ def recent_warnings(av, t, window):
                 out.append((c, w))
         ch = c.get("changed")
         if ch and t - ch["t"] <= window and ch["to"] < ch["from"]:        # risk level went up (1 is the worst)
-            out.append((c, {"src": "Safe Airspace", "ref": f"level {ch['from']}→{ch['to']}", "issued": ch["t"]}))
+            out.append((c, {"src": "Level", "ref": f"{ch['from']}→{ch['to']}", "issued": ch["t"]}))
     return out
-
-
-if __name__ == "__main__":
-    import sys
-    print(parse_country(open(sys.argv[1]).read(), "iran"))
-    time.sleep(0)

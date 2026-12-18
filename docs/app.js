@@ -24,7 +24,7 @@
   // the version of the app in this file; release.json says which is the newest (see checkRelease)
   var APP_REL = 27;
   // the build of this file: release.json's "build" is the newest one; a newer one reloads the app quietly
-  var APP_BUILD = 40;
+  var APP_BUILD = 41;
   var FIRST_RUN = (function () {
     try { for (var i = 0; i < localStorage.length; i++) if (/^db\./.test(localStorage.key(i))) return false; } catch (e) { return false; }
     return true;
@@ -76,8 +76,8 @@
       items: '{n} خبر', methodH: 'روش محاسبه', about: 'زمان‌بندی', filtersH: 'فیلترها', sortBy: 'ترتیب',
       sortTime: 'جدیدترین', sortSev: 'مهم‌ترین', topics: 'موضوع', countries: 'کشورها', people: 'افراد',
       apply: 'نمایش {n} خبر', layNews: 'خبرها',
-      avH: 'هشدارهای حریم هوایی منطقه', avNew: 'هشدار تازه', avUntil: 'تا {d}', avIssued: 'صدور {d}', avOngoing: 'بدون تاریخ پایان', avMore: 'صفحه کامل در Safe Airspace',
-      avNote: 'سطح ریسک هر کشور و هشدارهای رسمی در جریان (نوتام کشورها، بولتن‌های EASA و هشدارهای FAA) از Safe Airspace؛ حدوداً هر ساعت به‌روز می‌شود. روی هر کشور بزن تا جزئیات باز شود.', avNone: 'داده هشدارهای هوایی هنوز نرسیده.',
+      avH: 'هشدارهای حریم هوایی منطقه', avNew: 'هشدار تازه', avUntil: 'تا {d}', avIssued: 'صدور {d}', avOngoing: 'بدون تاریخ پایان', avMore: 'متن رسمی هشدار',
+      avNote: 'هشدارهای رسمی در جریان: بولتن‌های «منطقه درگیری» آژانس ایمنی هوانوردی اروپا (EASA) و ممنوعیت‌ها و هشدارهای اداره هوانوردی آمریکا (FAA). ممنوعیت آمریکا = پرواز نکنید، بولتن EASA = خطر وجود دارد، فقط هشدار آمریکا = احتیاط. روی هر مورد بزن تا جزئیات باز شود.', avNone: 'داده هشدارهای هوایی هنوز نرسیده.',
       hzH: 'تردد تنگه هرمز', hzUnit: 'عبور در روز (میانگین ۷ روز)', hzPre: 'عادی پیش از بحران: {n}', hzPct: '{n}٪ حالت عادی',
       hzLag: 'داده IMF PortWatch تا {d}؛ حدود یک هفته تأخیر دارد.', hzTank: 'نفتکش: {a} در روز (عادی {b})', babH: 'باب‌المندب',
       warnH: 'هشدارهای دریانوردی فعال', warnNone: 'هشدار فعالی برای منطقه نیست.',
@@ -135,8 +135,8 @@
       items: '{n} items', methodH: 'Method', about: 'Schedule', filtersH: 'Filters', sortBy: 'Sort',
       sortTime: 'Latest', sortSev: 'Most important', topics: 'Topic', countries: 'Countries', people: 'People',
       apply: 'Show {n} stories', layNews: 'Stories',
-      avH: 'Regional airspace warnings', avNew: 'New warning', avUntil: 'until {d}', avIssued: 'issued {d}', avOngoing: 'no end date', avMore: 'Full page on Safe Airspace',
-      avNote: 'Each country\'s risk level and the official warnings in force (state NOTAMs, EASA bulletins, FAA advisories) from Safe Airspace; refreshed about hourly. Tap a country for details.', avNone: 'No airspace data yet.',
+      avH: 'Regional airspace warnings', avNew: 'New warning', avUntil: 'until {d}', avIssued: 'issued {d}', avOngoing: 'no end date', avMore: 'Official text',
+      avNote: 'Official warnings in force: EASA conflict zone bulletins and FAA bans and advisories. A US ban = do not fly, an EASA bulletin = danger exists, a US advisory only = caution. Tap an entry for details.', avNone: 'No airspace data yet.',
       hzH: 'Strait of Hormuz traffic', hzUnit: 'transits per day (7-day avg)', hzPre: 'Pre-crisis normal: {n}', hzPct: '{n}% of normal',
       hzLag: 'IMF PortWatch data through {d}; about a week behind.', hzTank: 'Tankers: {a}/day (normal {b})', babH: 'Bab el-Mandeb',
       warnH: 'Active navigational warnings', warnNone: 'No active warnings for the region.',
@@ -1183,7 +1183,7 @@
     $('#mapLayers').innerHTML = lay;
   }
 
-  var SRC_FA = { France: 'فرانسه', Germany: 'آلمان', Italy: 'ایتالیا', EASA: 'آژانس ایمنی هوانوردی اروپا', USA: 'آمریکا',
+  var SRC_FA = { France: 'فرانسه', Germany: 'آلمان', Italy: 'ایتالیا', EASA: 'آژانس ایمنی هوانوردی اروپا', FAA: 'اداره هوانوردی آمریکا', USA: 'آمریکا',
     'United States': 'آمریکا', UK: 'بریتانیا', 'United Kingdom': 'بریتانیا', Canada: 'کانادا', Russia: 'روسیه', Iraq: 'عراق',
     Israel: 'اسرائیل', Iran: 'ایران', Netherlands: 'هلند', Turkey: 'ترکیه', Australia: 'استرالیا', India: 'هند', China: 'چین',
     Japan: 'ژاپن', 'Saudi Arabia': 'عربستان', UAE: 'امارات', Qatar: 'قطر', Kuwait: 'کویت', Bahrain: 'بحرین', Oman: 'عمان',

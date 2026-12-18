@@ -1,7 +1,7 @@
 /* Offline shell + last-known data. */
-var SHELL = 'shell-v40';
+var SHELL = 'shell-v41';
 var DATA = 'data-v1';
-var ASSETS = ['./', 'index.html', 'app.css?v=36', 'app.js?v=36', 'icons.js?v=36', 'manifest.webmanifest',
+var ASSETS = ['./', 'index.html', 'app.css?v=37', 'app.js?v=37', 'icons.js?v=37', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(SHELL).then(function (c) { return c.addAll(ASSETS); }).then(function () { return self.skipWaiting(); }));
