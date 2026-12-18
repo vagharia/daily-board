@@ -24,7 +24,7 @@
   // the version of the app in this file; release.json says which is the newest (see checkRelease)
   var APP_REL = 27;
   // the build of this file: release.json's "build" is the newest one; a newer one reloads the app quietly
-  var APP_BUILD = 39;
+  var APP_BUILD = 40;
   var FIRST_RUN = (function () {
     try { for (var i = 0; i < localStorage.length; i++) if (/^db\./.test(localStorage.key(i))) return false; } catch (e) { return false; }
     return true;
@@ -1190,10 +1190,16 @@
     Jordan: 'اردن', Lebanon: 'لبنان', Syria: 'سوریه', Egypt: 'مصر', Switzerland: 'سوئیس', Austria: 'اتریش', Poland: 'لهستان',
     Spain: 'اسپانیا', Belgium: 'بلژیک', 'New Zealand': 'نیوزیلند', Ireland: 'ایرلند', Sweden: 'سوئد', Norway: 'نروژ',
     Denmark: 'دانمارک', Finland: 'فنلاند', Greece: 'یونان', Cyprus: 'قبرس', Yemen: 'یمن', ICAO: 'ایکائو' };
+  // the live flight maps: shown whether or not airspace warnings have arrived
+  function avMaps() {
+    return '<div class="btns"><a class="btn" target="_blank" rel="noopener" href="https://www.flightradar24.com/29.5,50.5/5">' + ic('plane') + esc(t('liveAir')) + '</a>' +
+      '<a class="btn" target="_blank" rel="noopener" href="https://globe.adsbexchange.com/?lat=29.5&lon=50.5&zoom=5&mil=1">' + ic('crosshair') + esc(t('liveMil')) + '</a></div>';
+  }
+
   function aviationCard(av) {
     var h = '<div class="card"><div class="card-h">' + ic('planeoff') + '<h3>' + esc(t('avH')) + '</h3><span class="meta">' + (av && av.updated ? esc(ago(av.updated)) : '') + '</span></div>';
     var cs = (av && av.countries) || [];
-    if (!cs.length) return h + '<p class="subnote">' + esc(t('avNone')) + '</p></div>';
+    if (!cs.length) return h + '<p class="subnote">' + esc(t('avNone')) + '</p>' + avMaps() + '</div>';
     var now = Date.now() / 1000;
     h += '<div class="av-list">';
     cs.forEach(function (c) {
@@ -1217,9 +1223,7 @@
       h += '</details>';
     });
     h += '</div><p class="subnote">' + esc(t('avNote')) + '</p>';
-    h += '<div class="btns"><a class="btn" target="_blank" rel="noopener" href="https://www.flightradar24.com/29.5,50.5/5">' + ic('plane') + esc(t('liveAir')) + '</a>' +
-      '<a class="btn" target="_blank" rel="noopener" href="https://globe.adsbexchange.com/?lat=29.5&lon=50.5&zoom=5&mil=1">' + ic('crosshair') + esc(t('liveMil')) + '</a></div></div>';
-    return h;
+    return h + avMaps() + '</div>';
   }
 
   function renderSignals() {
