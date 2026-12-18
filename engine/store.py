@@ -33,12 +33,38 @@ def _git(*args, cwd=None, env=None, check=True, capture=True):
     return (r.stdout or "").strip()
 
 
+class DataUnreachable(RuntimeError):
+    """The data branch exists (or may exist) but could not be fetched: the round must not start afresh."""
+
+
 def _fetch():
     r = subprocess.run(["git", "fetch", "--depth=1", "origin", f"+refs/heads/{BRANCH}:refs/remotes/origin/{BRANCH}"],
                        capture_output=True, text=True)
     if r.returncode != 0:
         return None
     return _git("rev-parse", f"refs/remotes/origin/{BRANCH}")
+
+
+def _branch_absent():
+    """True only when GitHub answers that the data branch does not exist; a failed answer is not absence."""
+    r = subprocess.run(["git", "ls-remote", "--exit-code", "--heads", "origin", BRANCH],
+                       capture_output=True, text=True)
+    return r.returncode == 2          # 2: the remote answered and has no such ref
+
+
+def _fetch_sure():
+    """The data branch's tip, or None only when the branch really doesn't exist. A fetch that fails (GitHub
+    errors, network) is tried again and then raises: on Nov 26th, 2026 one failed fetch was read as "no data
+    branch", the round started afresh and its push overwrote every story and the bot's subscribers."""
+    for attempt in range(4):
+        rev = _fetch()
+        if rev:
+            return rev
+        if _branch_absent():
+            return None
+        log(f"data branch fetch failed (attempt {attempt + 1})")
+        time.sleep(3 + 4 * attempt)
+    raise DataUnreachable("data branch could not be fetched; round skipped so nothing is overwritten")
 
 
 def _extract(rev, dest):
@@ -62,7 +88,8 @@ def prepare():
         return
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d, exist_ok=True)
-    _expected = _fetch()
+    _expected = None
+    _expected = _fetch_sure()
     if _expected:
         _extract(_expected, d)
         log(f"data branch at {_expected[:8]} extracted")
@@ -108,6 +135,10 @@ def publish(role):
         log(f"push rejected (attempt {attempt + 1}): {r.stderr.strip()[:200]}")
         time.sleep(2 + random.random() * 4)
         new = _fetch()
+        if new and not _expected:
+            # this round started without the data branch, and now there is one: never overwrite it with a fresh state
+            log("publish skipped: the data branch exists but this round started without it")
+            return False
         if new:
             tmp = tempfile.mkdtemp(prefix="dbmerge")
             try:
