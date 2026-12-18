@@ -10,7 +10,12 @@ Search, DINS) refuse requests from GitHub's servers. EASA's site sometimes answe
 page: the last good list is kept and tried again later (bulletins change every few weeks).
 
 Level of an airspace (1 is the worst): a US ban → 1 (do not fly); an EASA bulletin → 2 (danger exists); a US
-advisory only → 3 (caution)."""
+advisory only → 3 (caution).
+
+Israel has no official warning of either source at times, so it has an entry of its own read from what happens at
+Ben Gurion airport: the airport's live flight board on Israel's open-data portal (data.gov.il), the share of flights
+cancelled around now (`tlv`). It counts in the tension index only at level 2 or worse (the owner's choice) and never
+lights the airspace lamp: it is no official warning."""
 import re
 from datetime import datetime, timezone
 
@@ -179,6 +184,57 @@ def combine(easa, faa, t):
                     "warnings": warnings})
     return out
 
+TLV_URL = ("https://data.gov.il/api/3/action/datastore_search?resource_id=e83f763b-b7d7-479e-b172-ae981ddc6de5"
+           "&limit=5000")
+TLV_BOARD = "https://www.iaa.gov.il/en/airports/ben-gurion/flight-board/"
+TLV_EVERY = 30 * 60
+TLV_SPAN = 6 * 3600          # flights scheduled from 6 hours ago to 6 hours ahead
+TLV_FEW = 20                 # fewer flights than this in those 12 hours (normally 150+): the airport is shut
+TLV_LEVELS = ((0.6, 1), (0.3, 2), (0.1, 3))     # share of flights cancelled -> level; less: 4 (normal)
+
+
+def _il_time(s):
+    """The board's times are Israel's local time with no zone."""
+    try:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo("Asia/Jerusalem")
+    except Exception:  # noqa: BLE001
+        from datetime import timedelta
+        tz = timezone(timedelta(hours=2))
+    try:
+        return int(datetime.strptime(s[:16], "%Y-%m-%dT%H:%M").replace(tzinfo=tz).timestamp())
+    except (TypeError, ValueError):
+        return None
+
+
+def tlv_count(records, t):
+    """(flights, cancelled) scheduled within TLV_SPAN of t, or None when the board doesn't reach t (stale)."""
+    times = [(_il_time(r.get("CHSTOL")), (r.get("CHRMINE") or "").upper()) for r in records]
+    times = [(x, st) for x, st in times if x]
+    if len(times) < 100 or max(x for x, _ in times) < t:
+        return None
+    near = [st for x, st in times if abs(x - t) <= TLV_SPAN]
+    return len(near), sum(1 for st in near if st.startswith("CANCEL"))
+
+
+def tlv_entry(n, c):
+    share = c / n if n else 1.0
+    level = 1 if n < TLV_FEW else next((lv for cut, lv in TLV_LEVELS if share >= cut), 4)
+    pct = round(100 * share) if n else 100
+    fa_n = lambda x: str(x).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))  # noqa: E731
+    if n < TLV_FEW:
+        s_en = f"Ben Gurion airport: only {n} flights scheduled from 6 hours ago to 6 hours ahead (normally 150+)."
+        s_fa = f"فرودگاه بن گوریون: از ۶ ساعت پیش تا ۶ ساعت آینده فقط {fa_n(n)} پرواز در برنامه است (معمولاً بیش از ۱۵۰)."
+    else:
+        s_en = (f"Ben Gurion airport, flights from 6 hours ago to 6 hours ahead: {c} of {n} cancelled ({pct}%)."
+                + (" Traffic is normal." if level == 4 else ""))
+        s_fa = (f"فرودگاه بن گوریون، پروازهای ۶ ساعت گذشته تا ۶ ساعت آینده: {fa_n(c)} از {fa_n(n)} پرواز لغو شده "
+                f"({fa_n(pct)}٪)." + (" تردد عادی است." if level == 4 else ""))
+    return {"id": "tlv", "fa": "اسرائیل (پروازهای بن گوریون)", "en": "Israel (Ben Gurion flights)",
+            "core": level <= 2, "kind": "flights", "level": level, "url": TLV_BOARD,
+            "more_fa": "تابلوی پرواز فرودگاه", "more_en": "Airport flight board",
+            "summary": s_en, "summary_fa": s_fa, "warnings": [], "flights": n, "cancelled": c}
+
 
 def in_force(w, t):
     """A warning still valid (an end date is good through that day)."""
@@ -232,18 +288,32 @@ def run(state, translate=None):  # noqa: ARG001 - the summaries are written in b
                 errors.append("faa: no region sections found")
         except Exception as e:  # noqa: BLE001
             errors.append(f"faa: {str(e)[:60]}")
+    tlv = state.setdefault("tlv", {})
+    if t - tlv.get("tried", 0) >= TLV_EVERY - 60:
+        tlv["tried"] = t
+        try:
+            recs = _get(TLV_URL).json()["result"]["records"]
+            got = tlv_count(recs, t)
+            if got is None:
+                errors.append("tlv: flight board stale or empty")
+            else:
+                tlv.update(t=t, n=got[0], c=got[1])
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"tlv: {str(e)[:60]}")
     countries = combine(easa.get("items"), faa.get("items"), t)
+    if tlv.get("t") and t - tlv["t"] <= 3 * 3600:               # older than that: left out rather than shown stale
+        countries.append(tlv_entry(tlv["n"], tlv["c"]))
     prev = state.get("prev_levels") or {}
     old_changed = {c["id"]: c.get("changed") for c in (state.get("data") or {}).get("countries", [])}
     for c in countries:
         c["level_fa"], c["level_en"] = LEVEL_TXT.get(c["level"], ("", ""))
         c["changed"] = old_changed.get(c["id"])
-        if prev.get(c["id"]) and prev[c["id"]] != c["level"] and state.get("data"):
+        if prev.get(c["id"]) and prev[c["id"]] != c["level"] and state.get("data") and c.get("kind") != "flights":
             c["changed"] = {"t": t, "from": prev[c["id"]], "to": c["level"]}
         c["warnings"] = [w for w in c["warnings"] if in_force(w, t)][:6]
         c["new"] = sum(1 for w in c["warnings"] if w.get("issued") and t - w["issued"] <= 3 * 86400)
     countries.sort(key=lambda c: (c["level"], not c["core"], c["en"]))
-    srcs = [s for s, d in (("EASA", easa), ("FAA", faa)) if d.get("items")]
+    srcs = [s for s, d in (("EASA", easa), ("FAA", faa)) if d.get("items")] + (["data.gov.il"] if tlv.get("n") else [])
     data = {"updated": t, "status": "ok" if countries else "fail", "errors": errors[:6], "countries": countries,
             "source": " + ".join(srcs), "easa_t": easa.get("t"), "faa_t": faa.get("t")}
     if countries:
@@ -257,7 +327,7 @@ def recent_warnings(av, t, window):
     """Official warnings issued within `window` seconds for core countries (for the airspace light)."""
     out = []
     for c in (av or {}).get("countries", []):
-        if not c.get("core"):
+        if not c.get("core") or c.get("kind") == "flights":         # the flight board is no official warning
             continue
         for w in c.get("warnings", []):
             if w.get("issued") and t - w["issued"] <= window:

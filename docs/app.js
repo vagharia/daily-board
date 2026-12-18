@@ -24,7 +24,7 @@
   // the version of the app in this file; release.json says which is the newest (see checkRelease)
   var APP_REL = 27;
   // the build of this file: release.json's "build" is the newest one; a newer one reloads the app quietly
-  var APP_BUILD = 41;
+  var APP_BUILD = 42;
   var FIRST_RUN = (function () {
     try { for (var i = 0; i < localStorage.length; i++) if (/^db\./.test(localStorage.key(i))) return false; } catch (e) { return false; }
     return true;
@@ -77,7 +77,7 @@
       sortTime: 'جدیدترین', sortSev: 'مهم‌ترین', topics: 'موضوع', countries: 'کشورها', people: 'افراد',
       apply: 'نمایش {n} خبر', layNews: 'خبرها',
       avH: 'هشدارهای حریم هوایی منطقه', avNew: 'هشدار تازه', avUntil: 'تا {d}', avIssued: 'صدور {d}', avOngoing: 'بدون تاریخ پایان', avMore: 'متن رسمی هشدار',
-      avNote: 'هشدارهای رسمی در جریان: بولتن‌های «منطقه درگیری» آژانس ایمنی هوانوردی اروپا (EASA) و ممنوعیت‌ها و هشدارهای اداره هوانوردی آمریکا (FAA). ممنوعیت آمریکا = پرواز نکنید، بولتن EASA = خطر وجود دارد، فقط هشدار آمریکا = احتیاط. روی هر مورد بزن تا جزئیات باز شود.', avNone: 'داده هشدارهای هوایی هنوز نرسیده.',
+      avNote: 'هشدارهای رسمی در جریان: بولتن‌های «منطقه درگیری» آژانس ایمنی هوانوردی اروپا (EASA) و ممنوعیت‌ها و هشدارهای اداره هوانوردی آمریکا (FAA). ممنوعیت آمریکا = پرواز نکنید، بولتن EASA = خطر وجود دارد، فقط هشدار آمریکا = احتیاط. برای اسرائیل وضعیت واقعی پروازهای فرودگاه بن گوریون (سهم پروازهای لغوشده) نشان داده می‌شود. روی هر مورد بزن تا جزئیات باز شود.', avNone: 'داده هشدارهای هوایی هنوز نرسیده.',
       hzH: 'تردد تنگه هرمز', hzUnit: 'عبور در روز (میانگین ۷ روز)', hzPre: 'عادی پیش از بحران: {n}', hzPct: '{n}٪ حالت عادی',
       hzLag: 'داده IMF PortWatch تا {d}؛ حدود یک هفته تأخیر دارد.', hzTank: 'نفتکش: {a} در روز (عادی {b})', babH: 'باب‌المندب',
       warnH: 'هشدارهای دریانوردی فعال', warnNone: 'هشدار فعالی برای منطقه نیست.',
@@ -136,7 +136,7 @@
       sortTime: 'Latest', sortSev: 'Most important', topics: 'Topic', countries: 'Countries', people: 'People',
       apply: 'Show {n} stories', layNews: 'Stories',
       avH: 'Regional airspace warnings', avNew: 'New warning', avUntil: 'until {d}', avIssued: 'issued {d}', avOngoing: 'no end date', avMore: 'Official text',
-      avNote: 'Official warnings in force: EASA conflict zone bulletins and FAA bans and advisories. A US ban = do not fly, an EASA bulletin = danger exists, a US advisory only = caution. Tap an entry for details.', avNone: 'No airspace data yet.',
+      avNote: 'Official warnings in force: EASA conflict zone bulletins and FAA bans and advisories. A US ban = do not fly, an EASA bulletin = danger exists, a US advisory only = caution. For Israel, the actual state of flights at Ben Gurion airport (share cancelled) is shown. Tap an entry for details.', avNone: 'No airspace data yet.',
       hzH: 'Strait of Hormuz traffic', hzUnit: 'transits per day (7-day avg)', hzPre: 'Pre-crisis normal: {n}', hzPct: '{n}% of normal',
       hzLag: 'IMF PortWatch data through {d}; about a week behind.', hzTank: 'Tankers: {a}/day (normal {b})', babH: 'Bab el-Mandeb',
       warnH: 'Active navigational warnings', warnNone: 'No active warnings for the region.',
@@ -1219,7 +1219,8 @@
           '<div class="av-d">' + (w.issued ? esc(t('avIssued', { d: dshort(w.issued) })) : '') + (until ? ' · ' + esc(until) : '') + '</div>' +
           (note ? '<p>' + esc(note) + '</p>' : '') + '</div>';
       });
-      if (c.url) h += '<a class="av-link" target="_blank" rel="noopener" href="' + esc(c.url) + '">' + esc(t('avMore')) + ' ' + ic('ext', 'ic-sm') + '</a>';
+      var more = (L() === 'fa' ? c.more_fa : c.more_en) || t('avMore');
+      if (c.url) h += '<a class="av-link" target="_blank" rel="noopener" href="' + esc(c.url) + '">' + esc(more) + ' ' + ic('ext', 'ic-sm') + '</a>';
       h += '</details>';
     });
     h += '</div><p class="subnote">' + esc(t('avNote')) + '</p>';
