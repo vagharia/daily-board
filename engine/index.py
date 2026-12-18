@@ -84,7 +84,10 @@ def aviation_score(av, t):
     core = [c for c in (av or {}).get("countries", []) if c.get("core") and c.get("level")]
     if not core:
         return None
-    base = sum(LEVEL_SCORE.get(c["level"], 15) for c in core) / len(core)
+    mean = lambda cs: sum(LEVEL_SCORE.get(c["level"], 15) for c in cs) / len(cs)  # noqa: E731
+    # Ben Gurion's flight board (aviation.tlv_entry, core only at level 2 or worse) may raise the mean, never lower it
+    official = [c for c in core if c.get("kind") != "flights"]
+    base = max(mean(core), mean(official)) if official else mean(core)
     fresh = len(recent_warnings(av, t, 3 * 86400))
     return min(100.0, base + min(20.0, 4.0 * fresh))
 
