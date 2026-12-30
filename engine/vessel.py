@@ -160,7 +160,7 @@ KINDS_EN = [
     ("tanker", r"(?<!lng )(?<!lpg )(?<!gas )(?<!super )(?<!super-)\btankers?\b|\b(?:oil|crude|product|chemical) (?:carrier|vessel|ship)s?\b"),
     ("container", r"\bcontainer\s*(?:ship|vessel|carrier)s?\b|\bboxships?\b"),
     ("bulk", r"\bbulk(?:\s+carrier)?s?\b|\bbulkers?\b"),
-    ("carcarrier", r"\b(?:car|vehicle) carriers?\b|\bro-?ro\b"),
+    ("carcarrier", r"\b(?:car|vehicle)(?: and truck)? carriers?\b(?! (?:trucks?|trailers?|lorr))|\bro-?ro\b"),
     ("cargo", r"\b(?:cargo|general cargo) (?:ship|vessel)s?\b|\bfreighters?\b"),
     ("tug", r"\btug(?:boat)?s?\b"),
     ("dhow", r"\bdhows?\b"),

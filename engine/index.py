@@ -245,9 +245,9 @@ def _at_sea(c):
 
 # ships of commerce: America's forces firing on a cargo ship or a tanker to enforce the blockade, or a tanker on a
 # mine, is shipping, not war between the forces ("US forces disabled cargo vessel in Gulf of Oman")
-_COMMERCE = re.compile(r"\b(cargo|commercial|merchant|mercantile|tankers?|bulk ?carriers?|bulkers?|container ships?"
+_COMMERCE = re.compile(r"\b(cargo|commercial|merchant|mercantile|tankers?|bulk ?carriers?|bulkers?|container ships?|(?:car|vehicle) carriers?"
                        r"|freighters?|blockade|sanctions?)\b|"
-                       + "|".join(fa_norm(x) for x in ("کشتی باری", "کشتی تجاری", "نفتکش", "فله بر", "کانتینربر",
+                       + "|".join(fa_norm(x) for x in ("کشتی باری", "کشتی تجاری", "نفتکش", "فله بر", "کانتینربر", "خودروبر", "کشتی حمل خودرو",
                                                         "محاصره", "تحریم")), re.I)
 # a warship named is war whatever else the headline says ("IRGC boats fire on US destroyer escorting tankers")
 _WARSHIP = re.compile(r"\b(warships?|destroyers?|aircraft carriers?|uss [a-z]|frigates?)\b|"

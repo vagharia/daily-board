@@ -444,7 +444,7 @@ def score_fa(title: str, summary: str, masked=False):
     t, s = fa_norm(to_latin_digits(title or "")), fa_norm(to_latin_digits(summary or ""))
     t, s = BOMBED_ADJ.sub(" ", t), BOMBED_ADJ.sub(" ", s)
     t, s = _crowd_revenge(t), _crowd_revenge(s)
-    t = _FAKE_ROUTE.sub("کریدور", t)
+    t = ship_event.car_ship_fa(_FAKE_ROUTE.sub("کریدور", t))
     t, s = calm_fa(t), calm_fa(s)          # a heart attack, a dog's attack: not of the war (strike_sense.py)
     rest, abroad = (t, False) if masked else third.calm_fa(t)     # «حمله آمریکا به کوبا»: no attack of the war (third.py)
     if not masked:

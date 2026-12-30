@@ -42,7 +42,7 @@ _NEAR_FA = re.compile(_fa("هرمز", "خلیج فارس", "عمان", "ایرا
 
 # ------------------------------------------------------------------ English
 _SHIP = (r"(?:(?:super)?tankers?|vlccs?|vessels?|ships?|freighters?|bulkers?|tug ?boats?|dhows?|barges?"
-         r"|(?:lng|lpg|gas|oil|crude|bulk|cargo|container|car) carriers?|warships?)")
+         r"|(?:lng|lpg|gas|oil|crude|bulk|cargo|container|(?:car|vehicle)(?: and truck)?) carriers?(?! (?:trucks?|trailers?|lorr))|warships?)")
 _END = r"\b(?!['’-])"
 # words between the ship and what happened to it: never a new clause
 _W = r"(?:(?!(?:as|after|while|amid|and|but|says?|said|attacks?|strikes?|if|when|since|that)\b)[\w'’,-]+\s+)"
@@ -100,6 +100,23 @@ _USV_NOT_FA = re.compile(r"^\W*" + _fa("تصاویر", "تصاویری", "فیل
 _SHIP_FA = (r"(?<![" + _L + r"])(?:" + _fa("ابرنفتکش", "ابر نفتکش", "نفتکش", "نفت کش", "شناور", "لنج", "یدک کش", "ناوچه", "گازبر")
             + r"|(?<!تیم )(?<!ملی )(?<!فدراسیون )(?<!مسابقات )(?<!جام )" + fa_norm("کشتی")
             + r"(?!\s*(?:" + fa_norm("آزاد|فرنگی|گیر|کج|ساحلی|پهلوانی|ایران|جهان|المپیک") + r")))(?:\s*(?:ها|های|هایی|ی))?(?![" + _L + r"])")
+# «خودروبر» is a ship at sea and a trailer on the road: a ship only where the headline speaks of the sea and of no road
+_CAR_FA = re.compile(r"(?<![" + _L + r"])(?<!" + fa_norm("کشتی") + r" )(?<!" + fa_norm("شناور") + r" )" + fa_norm("خودروبر")
+                     + r"(?=(?:\s*(?:ها|های|هایی|ی))?(?![" + _L + r"]))")
+_CAR_SEA_FA = re.compile(r"(?<![" + _L + r"])" + _fa("هرمز", "دریای", "دریا", "خلیج فارس", "خلیج عدن", "باب المندب", "فجیره", "خورفکان", "مایل دریایی",
+                                                       "مایلی", "سواحل", "آب های", "دریانوردی", "تجارت دریایی", "یو کی ام تی او", "خدمه", "ملوان")
+                         + r"(?![" + _L + r"])")
+_CAR_ROAD_FA = re.compile(r"(?<![" + _L + r"])" + _fa("تریلی", "تریلر", "کامیون", "جاده", "محور", "آزادراه", "بزرگراه", "اتوبان", "تصادف", "واژگونی",
+                                                        "واژگون", "راننده", "پلیس راه", "گردنه", "کیلومتر"))
+
+
+def car_ship_fa(t):
+    """«خودروبر» at sea told as «کشتی خودروبر»; on the road left as it is (t: normalised with fa_norm)."""
+    if "خودروبر" in t and _CAR_SEA_FA.search(t) and not _CAR_ROAD_FA.search(t):
+        return _CAR_FA.sub(fa_norm("کشتی") + " " + fa_norm("خودروبر"), t)
+    return t
+
+
 _GS = r"(?:(?![.؛!؟?:/])\S+\s+)"
 _DONE_FA = ("(?:" + _fa("دچار", "گرفتار", "طعمه", "در") + r"\s*(?:\S+\s+){0,1}?" + _fa("آتش سوزی", "آتش", "حریق", "انفجار")
             + r"(?:\s*(?:مهیب|گسترده|شدید))?\s*" + _fa("شده اند", "شده است", "شدند", "شد", "سوخت", "می سوزد") + "|"
@@ -131,7 +148,7 @@ _REPLY = re.compile(r"\s*\((?:" + fa_norm("در ادامهٔ") + r"|following):.
 def told(lang, title, summary=""):
     """Whether a headline tells an incident at sea in the region as done (see the module doc)."""
     if lang == "fa":
-        t = _REPLY.sub("", fa_norm(title or ""))
+        t = car_ship_fa(_REPLY.sub("", fa_norm(title or "")))
         if not re.search(_SHIP_FA, t) or _NOT_FA.search(t) or not _NEAR_FA.search(t + " " + fa_norm(first_sentences(summary or "", 220))):
             return False
         return any(rx.search(t) for rx in _FA_RX)
