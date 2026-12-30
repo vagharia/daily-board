@@ -97,5 +97,27 @@ at = [cl.add(m)[0] for m in q]
 check(at[0] is at[1] and at[2] is not at[1], "the oil price is no report of the attack")
 at[0].pop("flags", None)                               # as while the stories are rebuilt (recluster)
 check(cl._topic_conflict(features(q[2]), at[0]["id"]), "the same with no flags on the story yet")
+# an assassination of days ago (T30: 30 December 2026)
+T30 = 1798633780
+for lang, ti, su, old in (
+    ("en", "Israel assassinated Iranian scientist in Tehran car explosion: Report",
+     "Ali-Asghar Abhari, a scientist affiliated with Basij paramilitary force, killed in car explosion on Dec. 20, Iranian media says", True),
+    ("en", "Iran names second scientist killed in December 20 car bombing near Tehran", "", True),
+    ("fa", "ترور دانشمند ایرانی در انفجار خودرو", "علی‌اصغر ابهری روز ۲۹ آذر در ملارد کشته شد.", True),
+    ("en", "Israel assassinated Iranian scientist in Tehran car explosion: Report", "", False),
+    ("en", "Israel assassinates Iranian scientist in Tehran", "The scientist was killed on Dec. 30, media says", False),
+    ("en", "Israel assassinates Iranian scientist in Tehran", "He was killed on Dec. 29", False),
+    ("en", "Israel assassinates Iranian commander in Tehran", "The killing comes days after the December 20 blast", False),
+    ("en", "Another Iranian scientist assassinated in Tehran", "A colleague was killed on Dec. 20", False),
+    ("en", "IDF says it killed Hamas commander who helped abduct troops from base on October 7", "", False),
+    ("fa", "ترور فرمانده حماس از عاملان حمله در ۷ اکتبر", "", False),
+    ("en", "Israel assassinates Iranian general who led the attack on December 1", "", False),
+    ("en", "Israel assassinated Iranian scientist who was killed on December 20: report", "", True),
+    ("en", "Israel strikes Tehran, explosions heard", "The war began on Dec. 1", False),
+):
+    m = rep(lang, ti, t=T30, su=su)
+    check(bool(not_event.retold(m)) == old, ("retold", old, ti, su))
+    if old:
+        check(m["sev"] < 70 and not lamps.strike(m) and not flash.events(m), ("retold: no red, no lamp", m["sev"], ti))
 print(f"{n - bad}/{n} ok")
 sys.exit(1 if bad else 0)

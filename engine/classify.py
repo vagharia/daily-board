@@ -1880,10 +1880,10 @@ def classify(item):
         # "Trump keeps Iran strikes on the table": a threat, not a strike
         flags = (set(flags) - HARD_EVENTS) | {"threat", "speculative"}
         sev = min(sev, TABLE_CAP)
-    aside_news = not_event.which(lang, fa_t or en_t)
+    aside_news = not_event.which(lang, fa_t or en_t) or not_event.retold(item)
     if aside_news:
         # the headline names an attack but tells something else: smuggled fuel seized, the oil price, a court's verdict, a
-        # complaint, a protest, a new weapon, an old siege… (not_event.py): no event, no lamp, no panel line
+        # complaint, a protest, a new weapon, an old siege, an old assassination… (not_event.py): no event, no lamp, no panel line
         flags = (set(flags) - HARD_EVENTS - {"threat", "kinetic_threat", "retaliation"}) | {"side_note"}
         sev = min(sev, aside_news[1])
     if topic_story.renew(lang, fa_t or en_t) and not set(flags) & (HARD_EVENTS | {"past", "denial", "opinion", "reaction"}):

@@ -19,11 +19,16 @@ Read from the headline only, in its own language, with exact words; never one th
   blame      one side accused of an assassination told before ("Iran accuses Israel of assassinating scientist killed in
              truck explosion"): an accusation, not the attack. Told with the time of the moment ("today", «امروز»,
              «دقایقی پیش») it is still the attack; accused of a strike ("Qatar accuses Iran of attacking a tanker"): not here
+  retold     an assassination the report itself dates two days ago or more (`retold`: "… killed in car explosion on Dec. 20"
+             in a report of December 30, in the headline or the first sentence of the summary)
 
 Such a report has no event flag, and carries `side_note`: no lamp, no line in the main-front panel, nothing in the index
 (classify.py; index.SKIP_FLAGS, lamps._NOT, flash._NOT_NOW)."""
+import datetime as dt
 import re
 
+from . import vessel
+from .scheduled import gregorian, jalali
 from .util import fa_norm, to_latin_digits
 
 I = re.I
@@ -45,7 +50,7 @@ def _fa(p):
 
 CAP = {"smuggled": 50.0, "market": 52.0, "verdict": 40.0, "complaint": 54.0, "protest": 40.0, "parts": 52.0, "documents": 44.0,
        "history": 22.0, "inspect": 56.0, "weapon": 52.0, "crime": 30.0, "wreck": 56.0, "recap": 56.0, "profile": 22.0,
-       "blame": 56.0}
+       "blame": 56.0, "retold": 56.0}
 
 # ------------------------------------------------------------------ words shared by several kinds
 _ATTACK_EN = r"(?:attacks?|attacking|strikes?|bombings?|bombing|aggression|shelling|killings?|war crimes?|assault)"
@@ -173,3 +178,63 @@ def which(lang, title):
         return name, CAP[name]
     return None
 
+
+
+# ------------------------------------------------------------------ an assassination of an earlier day
+RETOLD_DAYS = 2                                      # by the date alone, so never yesterday's (time zones)
+_MURDER_EN = _en(r"\bassassinat\w+|\bcar bomb\w*|\bkill\w*\b[^.;]{0,40}\b" + _WHO_EN + r"\b|\b" + _WHO_EN + r"\b[^.;]{0,30}\bkilled\b")
+_MURDER_FA = _fa(_w("ترور") + r"|" + _w("قتل", "کشتن", "کشته شدن") + r"\s*(?:\S+\s+){0,2}?" + _WHO_FA)
+_MON = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+_MON_EN = (r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?"
+           r"|dec(?:ember)?)")
+_DAY_EN = re.compile(r"\b" + _MON_EN + r"\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b|\b(\d{1,2})(?:st|nd|rd|th)?\s+" + _MON_EN + r"\b", I)
+_AGAIN_EN = re.compile(r"\b(?:new|another|fresh|again|latest)\b", I)
+_AGAIN_FA = re.compile(_w("جدید", "تازه", "دوباره", "دیگر", "بار دیگر"))
+
+# the date of what the one killed had done ("commander who helped abduct troops on October 7"), or of 7 October itself
+_WHO_DID_EN = re.compile(r"\b(?:who|whose|which|that)\b(?!\s+(?:was|were|had been|died)\b)[^,.;]*$", I)
+_OCT7 = re.compile(r"\boct(?:ober)?\.?\s+7(?!\d)|(?<!\d)7(?:th)?\s+(?:october|" + fa_norm("اکتبر") + r")", I)
+
+
+def _day(fa, x, now):
+    """The latest day not after `now` that a date match names, or None."""
+    try:
+        if not fa:
+            mon = _MON.index((x.group(1) or x.group(4))[:3].lower()) + 1
+            d = dt.date(now.year, mon, int(x.group(2) or x.group(3)))
+        elif x.group("mon") in vessel._SOLAR_FA:
+            jy, mon = jalali(now)[0], vessel._SOLAR_FA[x.group("mon")]
+            d = gregorian(jy, mon, int(x.group("d")))
+            return d if d <= now else gregorian(jy - 1, mon, int(x.group("d")))
+        else:
+            d = dt.date(now.year, vessel._DATED_MONTHS_FA[x.group("mon")], int(x.group("d")))
+        return d if d <= now else d.replace(year=d.year - 1)
+    except (ValueError, KeyError):
+        return None
+
+
+def retold(m):
+    """("retold", cap) of a report of an assassination that dates it RETOLD_DAYS ago or more, or None. The date of something
+    recalled ("days after the December 20 killing") doesn't count, nor any date beside a word of a new attack."""
+    fa = m.get("lang") == "fa"
+    if fa:
+        ti, su = (to_latin_digits(fa_norm(m.get(k) or "")) for k in ("ti", "su"))
+    else:
+        ti, su = m.get("en_ti") or m.get("ti") or "", m.get("en_su") or m.get("su") or ""
+        su = re.sub(r"\b" + _MON_EN + r"\.(?=\s+\d)", r"\1", su, flags=I)       # "Dec. 20" ends no sentence
+    if not m.get("t") or not (_MURDER_FA if fa else _MURDER_EN).search(ti):
+        return None
+    texts = [ti, vessel._first_sentence(su)]
+    if any((_NOW_FA if fa else _NOW_EN).search(x) or (_AGAIN_FA if fa else _AGAIN_EN).search(x) for x in texts):
+        return None
+    now = dt.datetime.fromtimestamp(m["t"] + vessel.TEHRAN, dt.timezone.utc).date()
+    days = []
+    for t in texts:
+        for x in (vessel._DATED_FA if fa else _DAY_EN).finditer(t):
+            if (vessel._DATED_CTX_FA if fa else vessel._DATED_CTX_EN).search(t[:x.start()][-30:]) or _OCT7.search(x.group(0)) \
+                    or not fa and _WHO_DID_EN.search(t[:x.start()]):
+                return None
+            days.append(_day(fa, x, now))
+    if days and all(d and (now - d).days >= RETOLD_DAYS for d in days):
+        return "retold", CAP["retold"]
+    return None
