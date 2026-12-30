@@ -29,6 +29,21 @@ EN_PRE = [
     (re.compile(r"\b(Tankers?|Vessels?|Ships?|Tugs?|Tugboats?|Boats?|Ferr(?:y|ies)|Freighters?|Dhows?|Carriers?"
                 r"|Cargo [Ss]hips?)\s+(Hit|Struck|Attacked|Seized|Targeted|Damaged)\b"),
      lambda m: m.group(1) + (" were " if m.group(1).endswith(("s", "ies")) else " was ") + m.group(2).lower()),
+    # the same in lower case at the head of a headline ("Tanker attacked off Iraq, another in Hormuz" came out as the
+    # tanker attacking): only when no other verb follows in the clause
+    (SHIP_PASSIVE := re.compile(
+        r"^((?:[^:]{2,40} says: )?(?:(?:[Aa]nother|[Aa]n?|[Tt]he|[Tt]wo|[Tt]hree|[Ff]our|[Ff]ive|[Ss]ix|[Ss]econd|[Tt]hird|\d+|[Oo]il|LNG|LPG|[Gg]as|[Cc]argo|[Cc]ontainer"
+        r"|[Mm]erchant|[Cc]ommercial|[Ff]uel|[Cc]rude|[Mm]ore|[A-Z][a-z]+(?:i|an|ese|ish)|[A-Z][a-z]+-flagged)\s+){0,4}"
+        r"(?:[Tt]ankers?|[Vv]essels?|[Ss]hips?|[Tt]ugs?|[Bb]oats?|[Ff]reighters?|[Cc]arriers?))\s+(hit|struck|attacked|seized|targeted|damaged)"
+        r"(?=\s+(?:off|in|near|by|while|during|at|outside|close)\b)(?![^,:;]*\b(?:is|are|was|were|has|have|sinks?|catch(?:es)?|burns?|leaks?"
+        r"|returns?|arrives?|remains?|safe|towed)\b)"),
+     lambda m: m.group(1) + (" were " if m.group(1).endswith("s") else " was ") + m.group(2)),
+    (re.compile(r"\b(confirms|confirmed|reports|reported|says)\s+(tanker|ship|vessel)\s+(hit|struck|attacked|targeted)(?=\s+(?:off|in|near|by|at)\b)"),
+     r"\1 that a \2 was \3"),
+    (re.compile(r"\b([Oo])ff (Iraq|Iran|Oman|Yemen|Kuwait|Qatar|Bahrain|Saudi Arabia|the UAE)\b(?!['’])"), r"\1ff the coast of \2"),
+    (re.compile(r"\b([Nn])aval (mines?)\b"), lambda m: ("S" if m.group(1) == "N" else "s") + "ea " + m.group(2)),
+    # "desperate for a deal" came out as having lost hope of it (ناامید)
+    (re.compile(r"[‘'\"“]?\b[Dd]esperate\b[’'\"”]? (for|to)\b(?=\s+\w)"), r"extremely eager \1"),
     (re.compile(r"\b(\d+)\s+[Nn]autical\s+[Mm]iles\s+[Oo]ff\s+(?:the\s+)?(?!coast)"),
      r"\1 nautical miles off the coast of "),
     # "attacks mount" (= grow) came out as a mountain ("حمله نفتکش هرمز به کوه"); only the intransitive verb at the
@@ -83,6 +98,25 @@ _PICKAXE_SRC = re.compile(r"pick-?\s?axe", re.I)
 _PICKAXE_FA = re.compile(r"پیک\s*[\u200c]?\s*اکس|پیککس|پیکاکس|پیکس(?=\s|$)")
 # Persian names that are fixed regardless of the source (also applied to stored translations)
 FA_ALWAYS = [("خلیج عمان", "دریای عمان"), ("امیر قطر ایران", "امیر قطر")]
+# sea mines read as the navy's; a projectile as a bullet; a drone as "an aircraft without passengers" (پهپاد in Persian news);
+# "desperate for" as having lost hope
+_SEA_MINE_SRC = re.compile(r"\b(?:naval|sea) mines?\b", re.I)
+_SEA_MINE_FA = re.compile(r"مین([\u200c\s]?های)?\s+نیروی\s+دریایی(?:\s+ارتش)?")
+_PROJECTILE_SRC = re.compile(r"\bprojectiles?\b", re.I)
+_BULLET_SRC = re.compile(r"\b(?:bullets?|shells?|shelling|gun\w*|shot|shoot\w*|rounds?|artillery|mortars?)\b", re.I)
+_DRONE_SRC = re.compile(r"\b(?:drones?|uavs?)\b", re.I)
+_DRONE_END = r"(?=\s*(?:$|[،.؛:!؟»\"”)-])|\s+(?:از|به|را|در|با|و|برای|بر|که|تا|توسط|علیه|است|بود|شد|می[\u200c\s])(?![ء-ۿ]))"
+_DRONE_FA = [(re.compile(r"(حمله|حملات|حمله‌ی)\s+هواپیما(?:ی|های)\s+بدون\s+سرنشین(?:\s+(ایرانی|ایران))?"),
+              lambda m: m.group(1) + " پهپادی" + (" " + m.group(2) if m.group(2) else "")),
+             (re.compile(r"هواپیماهای\s+بدون\s+سرنشین" + _DRONE_END), "پهپادها"),
+             (re.compile(r"هواپیماهای\s+بدون\s+سرنشین"), "پهپادهای"),
+             (re.compile(r"هواپیمای\s+بدون\s+سرنشین"), "پهپاد")]
+_EAGER_SRC = re.compile(r"\bdesperate\b\W{0,2}\s+for\b", re.I)
+_EAGER_FA = [(re.compile(r"از\s+((?:[^\s.،؛«»]+\s+){1,5}?)[«\"“]?ناامید[»\"”]?\s+(است|هستند)"), r"«به‌شدت خواهان» \1\2"),
+             (re.compile(r"[«\"“]?ناامید[»\"”]?\s+(?:از|برای)\s+"), "«به‌شدت خواهان» ")]
+_DESPERATION_SRC = re.compile(r"\bdesperation\b", re.I)
+# a ship attacked, told in Persian as the attacker (`stale`: asked again)
+_SHIP_ACTIVE_FA = re.compile(r"(?:نفتکش|تانکر|کشتی|شناور)[^.؛]*(?<!مورد )(?:حمله\s+(?:کرد|کردند)|ضربه\s+(?:زد|زدند))\s*[.!]?\s*$")
 _LINEBREAKS = re.compile(r"[\r\n  \u0085\v\f]+")
 
 
@@ -256,6 +290,20 @@ def fix_terms(src, out, tl):
         out = out.replace("آلفابت اینک", "آلفابت").replace("آلفابت شرکت", "شرکت آلفابت")
     if _PICKAXE_SRC.search(src):
         out = _PICKAXE_FA.sub("کلنگ", out).replace("کوه تبر", "کوه کلنگ")
+    if _SEA_MINE_SRC.search(src):
+        out = _SEA_MINE_FA.sub(lambda m: "مین‌های دریایی" if m.group(1) else "مین دریایی", out)
+    if _PROJECTILE_SRC.search(src) and not _BULLET_SRC.search(src):
+        out = re.sub(r"(?<![ء-ۿ])گلوله(?=[\s\u200c،.؛:!؟»]|$)", "پرتابه", out)
+    if _DRONE_SRC.search(src):
+        for rx, rep in _DRONE_FA:
+            out = rx.sub(rep, out)
+    if _EAGER_SRC.search(src):
+        for rx, rep in _EAGER_FA:
+            out, k = rx.subn(rep, out)
+            if k:
+                break
+    if _DESPERATION_SRC.search(src):
+        out = re.sub(r"(?<![ء-ۿ])(?:یأس|یاس|ناامیدی)(?![ء-ۿ])", "استیصال", out)
     for a, b in FA_ALWAYS:
         out = out.replace(a, b)
     return out
@@ -263,7 +311,10 @@ def fix_terms(src, out, tl):
 
 def stale(src, out, sl="en", tl="fa"):
     """A stored translation made before a pre-edit rule that would change it (asked again once)."""
-    return sl == "en" and tl == "fa" and bool(out) and "کوه" in out and bool(MOUNT_VERB.search(src or ""))
+    if sl != "en" or tl != "fa" or not out:
+        return False
+    return ("کوه" in out and bool(MOUNT_VERB.search(src or ""))) or (
+        bool(SHIP_PASSIVE.search(_LINEBREAKS.sub(" ", src or ""))) and bool(_SHIP_ACTIVE_FA.search(out)))
 
 
 def _post(text, tl):

@@ -16,7 +16,8 @@ from .translate import Translator, fix_terms, stale
 from .util import data_path, has_fa, fa_norm, first_sentences, load_json, log, now, save_json, strip_byline, speaker_first, truncate
 
 MEMBER_KEYS = ("k", "s", "sn", "sn_fa", "rel", "u", "t", "ti", "su", "en_ti", "en_su", "img", "vid", "lang", "via",
-               "sev", "topics", "flags", "ppl", "geo", "ctry", "wit")
+               "sev", "topics", "flags", "ppl", "geo", "ctry", "wit", "late")
+LATE_RED = 8 * 3600        # a report first seen this long after it was published never makes a story red (cluster.refresh)
 PUBLIC_FLAGS = {"kinetic", "denial", "analysis", "opinion", "speculative", "past", "maritime_incident", "airspace",
                 "evac", "deploy", "ultimatum", "sanctions", "exercise", "threat"}
 
@@ -389,11 +390,26 @@ def news_round(full=True):
         sent.extend(old_red)
         misc["verb_attack"] = 1
         log(f"attacks told with a verb: {len(old_red)} stories already red, marked as sent")
+    if misc.get("ship_event") != 1:
+        # once, when ships on fire, sea drones, late reports and headlines that only name an attack were first read
+        # (ship_event.py, not_event.py): stories red now are old news, so no alert goes for them
+        for c in clusters:
+            n = 0
+            for m in c["m"]:
+                if seen.get(m["k"], m["t"]) - m["t"] > LATE_RED:
+                    m["late"] = n = 1
+            if n:
+                refresh(c)
+        sent = alerts_state.setdefault("sent", [])
+        old_red = [c["id"] for c in clusters if c.get("tier") == "red" and c["id"] not in sent]
+        sent.extend(old_red)
+        misc["ship_event"] = 1
+        log(f"new rules at sea: {len(old_red)} stories already red, marked as sent")
     if misc.get("live_fix") != 1:
         log(f"live-page reports retimed: {fix_live_pages(clusters, seen)}")
         misc["live_fix"] = 1
         misc["recluster"] = 0                 # so their stories are rebuilt just below
-    if misc.get("recluster") != 26:
+    if misc.get("recluster") != 27:
         # once after a clustering change: rebuild the last two days' stories from their reports
         for c in clusters:                    # names translated wrongly: Pezeshkian as "doctors", Hegseth as "Hegst"
             for m in c["m"]:
@@ -403,7 +419,7 @@ def news_round(full=True):
                         m["en_su"] = fix_terms(m.get("su") or "", m["en_su"], "en")
         n0 = len(clusters)
         clusters = recluster(clusters, T)
-        misc["recluster"] = 26
+        misc["recluster"] = 27
         # re-formed stories must not trigger alerts again; new reports in this round still can
         sent = alerts_state.setdefault("sent", [])
         sent.extend(c["id"] for c in clusters if c.get("tier") == "red" and c["id"] not in sent
@@ -431,6 +447,10 @@ def news_round(full=True):
     retimed = retime_updates(new, raw, clusters, misc.setdefault("pages", {}), T)
     if retimed:
         log(f"items timed when they appeared (live page or re-headlined article): {retimed}")
+    if seen and T - max(seen.values()) < 2 * 3600:     # not after the engine itself was down: then all news comes late
+        for it in new:
+            if T - it["t"] > LATE_RED:
+                it["late"] = 1
     for it in raw:
         seen.setdefault(it["k"], T)
     seen = {k: v for k, v in seen.items() if T - v <= config.WEEK + 3600}   # older items aren't collected anyway

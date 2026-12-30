@@ -1,7 +1,7 @@
 """Group reports of the same event into one story ("cluster")."""
 import re
 
-from . import abroad_strike, city_strike, config, deploy, evac, pullback, sea_story, topic_story, vessel, witness
+from . import abroad_strike, city_strike, config, deploy, evac, pullback, not_event, sea_story, topic_story, vessel, witness
 from .classify import cluster_severity, grounded, tier, trump_level
 from .classify_fa import _ANY, _B, R
 from .lexicon import COUNTRIES_RX, PEOPLE, PEOPLE_RX, PLACES, match_keys
@@ -845,7 +845,7 @@ def features(m):
             "pull": pullback.mark(m), "dup": _dup_key(m),
             "stmt": vessel.signature(m), "when": vessel.when(m, fine=True) if _at_sea(m) else None,
             "sid": _ship_id(m), "sarea": vessel.area(m, head=True) if _at_sea(m) or sea_story.mark(m) else None,
-            "topic": topic_story.mark(m), "sea": sea_story.mark(m), "sea2": sea_story.two_areas(m), "scount": bool(vessel.counts(m)) if _at_sea(m) else False,
+            "topic": topic_story.mark(m), "mkt": _market(m), "sea": sea_story.mark(m), "sea2": sea_story.two_areas(m), "scount": bool(vessel.counts(m)) if _at_sea(m) else False,
             "inc": _incident_report(m), "ground": grounded(m),
             "sk": strike_key(m, chan_ok=True), "gulf": gulf_key(m, chan_ok=True, new_ok=True), "gmain": gulf_main(m),
             **_iran_feats(m), **_abroad_feats(m),
@@ -1497,7 +1497,8 @@ class Clusterer:
                 + self._abroad_matches(item, f):
             if any(m["k"] == item["k"] for m in c["m"]):
                 return c, False
-            if not any(x is c for _, x in matches) and not self._sea_conflict(f, c["id"]) and (self._ev_fits(f, c["id"]) or (
+            if not any(x is c for _, x in matches) and not self._sea_conflict(f, c["id"]) \
+                    and not self._topic_conflict(f, c["id"]) and (self._ev_fits(f, c["id"]) or (
                     score == OWN_SCORE and (self.ev.get(c["id"]) or (0, 0, EV_ANCHOR))[2] != EV_TOLD)):
                 matches.append((score, c))             # a country confirming the attack on its ship the day after
         for score, c in self._sea_matches(item, f) + self._topic_matches(item, f):
@@ -1882,6 +1883,10 @@ class Clusterer:
         return out
 
     def _topic_conflict(self, f, cid):
+        kin = [bool(y.get("mkt")) for y in self.tok.get(cid, {}).values()]
+        if kin and ((f.get("mkt") and not any(kin) and "maritime_incident" in (self.byid[cid].get("flags") or []))
+                    or (f.get("inc") and all(kin))):
+            return True                                  # "oil rises after attacks on tankers" is not the attack
         x, ys = f.get("topic"), [y for y, _ in self.topics.get(cid, ())]
         return bool(x and ys) and x not in ys and any(y[0] == x[0] for y in ys)
 
@@ -2169,6 +2174,13 @@ def _pick(members, lang, prefer=frozenset()):
     return max(pool, key=key) if pool else None
 
 
+def _market(m):
+    """A headline about the price of oil, gold or shares moved by an attack (not_event.py)."""
+    fa = m.get("lang") == "fa"
+    w = not_event.which("fa" if fa else "en", m.get("ti") if fa else m.get("en_ti") or m.get("ti"))
+    return bool(w) and w[0] == "market"
+
+
 def refresh(c):
     """Recompute derived fields of a cluster after its membership changed."""
     ms = c["m"]
@@ -2259,6 +2271,10 @@ def refresh(c):
         c["sev"] = min(c["sev"], 40.0)               # a cleric's statement, however many outlets carry it: yellow
     if _joined_single(ms):
         c["sev"] = min(c["sev"], 40.0)               # one outlet tying two happenings together: yellow
+    if any(m.get("late") for m in ms) and not any(e >= 70 and not m.get("late") for e, m in zip(eff, ms)) and not ch_strike:
+        # its only red reports reached the bulletin many hours after they were published (run_news.LATE_RED): old news by
+        # then, never a red story because of them
+        c["sev"] = min(c["sev"], 69.0)
     c["tier"] = tier(c["sev"])
     for f in ("topics", "flags", "ppl", "geo", "ctry"):
         acc = []
@@ -2268,7 +2284,7 @@ def refresh(c):
                     acc.append(x)
         c[f] = acc[:8]
     c["core"] = is_core(c)
-    lv = [trump_level(m) for m in news] if news and not c.get("unconf") else []
+    lv = [min(trump_level(m), 1) if m.get("late") else trump_level(m) for m in news] if news and not c.get("unconf") else []
     if c["tier"] != "red" and lv and 2 * sum(x == 2 for x in lv) >= len(lv):
         # Trump's own words on the war's future with Iran (threats, attacks or war to come; at least half its news
         # reports): red in the bulletin; his other words on the conflict (talks, a deal, sanctions…) never yellow.
@@ -2281,7 +2297,7 @@ def refresh(c):
         c["trump"] = 1
     else:
         c.pop("trump", None)
-    if c["tier"] != "red" and news and not c.get("unconf") and any(grounded(m) for m in news):
+    if c["tier"] != "red" and news and not c.get("unconf") and any(grounded(m) and not m.get("late") for m in news):
         # all flights stopped across America or Israel (classify.grounded), from a news outlet: red in the bulletin;
         # only the colour, like `trump` (alerts.py leaves out `ground`)
         c["tier"] = "red"

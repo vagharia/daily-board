@@ -109,7 +109,7 @@ _STEPS = [(n, k, re.compile(fa), re.compile(en, re.I)) for n, k, fa, en in _STEP
 _WIT_STEP = {"strike": 4, "blast": 4, "launch": 3, "airdef": 2, "jet": 1, "drone": 1, "siren": 1, "infra": 4}
 # a report that is not of something happening now
 _NOT_NOW = {"denial", "controlled", "scheduled", "past", "speculative", "threat", "analysis", "opinion", "reaction", "verbal",
-            "civil_drill", "exercise", "sport", "local_toll", "earnings", "piracy", "far_off", "third"}
+            "civil_drill", "exercise", "sport", "local_toll", "earnings", "piracy", "far_off", "third", "side_note"}
 _FROM_FA = re.compile(fa_norm("از"))
 # not news of something happening now: a court case, an anniversary, figures for a month, a feature
 _NOT_NOW_FA = re.compile(fa_norm("کیفرخواست|دادگاه|محاکمه|سالگرد|رکورد|آمار|تحلیل|گزارش ویژه|مستند|سال گذشته|بازداشت"

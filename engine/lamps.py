@@ -19,7 +19,7 @@ from .util import fa_norm, to_latin_digits
 
 _NOT = {"denial", "past", "speculative", "analysis", "opinion", "digest", "scheduled", "feature", "aside", "tribute",
         "far_off", "cyber", "controlled", "mishap",
-        "third"}
+        "third", "side_note"}
 _SIDE = {"side_minor", "side_major", "secondary"}
 
 _FA_L = "؀-ۿ"

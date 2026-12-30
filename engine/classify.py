@@ -17,7 +17,7 @@ from .internet import internet, severity as net_severity
 from .attack_verb import actor_strikes_en
 from .mishap import air_nature, border_only, mishap
 from .strike_sense import calm_en
-from . import ship_event, third, topic_story
+from . import not_event, ship_event, third, topic_story
 from .lexicon import COUNTRIES_RX, PEOPLE_RX, PLACES_RX, TOPICS_RX, match_keys
 from .util import fa_norm, first_sentences, strip_byline, strip_dateline, to_latin_digits
 
@@ -1880,6 +1880,12 @@ def classify(item):
         # "Trump keeps Iran strikes on the table": a threat, not a strike
         flags = (set(flags) - HARD_EVENTS) | {"threat", "speculative"}
         sev = min(sev, TABLE_CAP)
+    aside_news = not_event.which(lang, fa_t or en_t)
+    if aside_news:
+        # the headline names an attack but tells something else: smuggled fuel seized, the oil price, a court's verdict, a
+        # complaint, a protest, a new weapon, an old siege… (not_event.py): no event, no lamp, no panel line
+        flags = (set(flags) - HARD_EVENTS - {"threat", "kinetic_threat", "retaliation"}) | {"side_note"}
+        sev = min(sev, aside_news[1])
     if topic_story.renew(lang, fa_t or en_t) and not set(flags) & (HARD_EVENTS | {"past", "denial", "opinion", "reaction"}):
         # America weighing a return to war on Iran, in any wording ("Trump weighs fresh military action against Iran:
         # Axios"): an orange plan, never an event (topic_story.py)

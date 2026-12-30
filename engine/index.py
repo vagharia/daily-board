@@ -130,7 +130,7 @@ STRIKE_STORY_SEV = 66
 DEPLOY_ITEM_SEV = 56
 THREAT_FLAGS = {"ultimatum", "threat", "kinetic_threat", "deploy", "evac", "pullback_me", "talks_fail", "retaliation",
                 "alert"}
-SKIP_FLAGS = {"denial", "past", "opinion", "analysis", "powers_soft", "sport", "third"}
+SKIP_FLAGS = {"denial", "past", "opinion", "analysis", "powers_soft", "sport", "third", "side_note"}
 IR_LAND = {"tehran", "isfahan", "natanz", "fordow", "bushehr", "bandar_abbas", "kharg", "tabriz", "shiraz", "chabahar",
            "baluchestan", "w_border", "qeshm", "kish", "abu_musa"}     # the islands are Iran's soil
 IR_SEA = {"hormuz", "persian_gulf", "gulf_oman"}
