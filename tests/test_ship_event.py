@@ -6,6 +6,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from engine import lamps  # noqa: E402
+from engine.relevance import is_relevant  # noqa: E402
 from engine.classify import classify  # noqa: E402
 from engine.flash import events  # noqa: E402
 from engine.ship_event import sea_drone, told  # noqa: E402
@@ -72,8 +73,30 @@ NO = [
 SMUGGLERS = ("fa", "۲ شناور خارجی حامل سوخت قاچاق در دریای عمان توقیف شد")
 
 
+PORT_YES = [
+    ("en", "Tanker hit by projectile off Fujairah"), ("en", "Vehicle carrier struck near Khor Fakkan"),
+    ("en", "Cargo ship on fire off Sohar"), ("en", "Vessel seized near Jask"), ("en", "Drone strikes tanker near Khasab"),
+    ("fa", "نفتکش در نزدیکی فجیره هدف پرتابه قرار گرفت"), ("fa", "اصابت پرتابه به یک کشتی در نزدیکی خورفکان"),
+    ("fa", "سازمان دریانوردی انگلیس: یک کشتی در بندر فجیره هدف قرار گرفت"), ("fa", "نفتکش در نزدیکی صحار آتش گرفت"),
+]
+PORT_NO = [
+    ("en", "Fujairah port handles record number of ships"), ("en", "Fujairah hotel fire injures two"), ("en", "Cruise ship arrives in Khasab"),
+    ("en", "Tanker hit by lorry in Karachi"), ("en", "Sohar port signs shipping deal"),
+    ("fa", "رکورد پهلوگیری کشتی در بندر فجیره"), ("fa", "تیم ملی کشتی در فجیره اردو زد"), ("fa", "آتش‌سوزی هتلی در فجیره"),
+    ("fa", "تصادف تریلی خودروبر در جاده فجیره"),
+]
+
+
 def main():
     bad = 0
+    for want, cases in ((True, PORT_YES), (False, PORT_NO)):
+        for lang, t in cases:
+            m = {"ti": t, "lang": lang, "s": "test", "su": "", "rel": .9}
+            rel = is_relevant(m)[1]
+            sev = classify(dict(m))["sev"]
+            if rel != want or (want and sev < 70):
+                bad += 1
+                print("FAIL port", want, rel, sev, t)
     for want, cases in ((True, YES), (False, NO + [SMUGGLERS])):
         for lang, t in cases:
             m = classify({"ti": t, "lang": lang, "s": "test", "su": "", "rel": .9})

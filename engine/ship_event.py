@@ -40,6 +40,19 @@ _NEAR_FA = re.compile(_fa("هرمز", "خلیج فارس", "عمان", "ایرا
                           "بحرین", "دریای سرخ", "باب المندب", "حوثی", "یمن", "سنتکام", "تجارت دریایی", "جاسک", "سیریک", "قشم",
                           "بندرعباس", "خارک", "ارتش", "متخلف", "اسرائیل", "یو کی ام تی او"))
 
+# ports and shores of the Gulf of Oman and Musandam: in a headline about a ship attacked they place it in the region by
+# themselves ("Tanker hit by projectile off Fujairah"), with no other name of the Middle East (relevance.py)
+_PORT_EN = re.compile(r"\b(?:fujairah|khor ?fakkan|kalba|dibba|sohar|shinas|khasab|musandam|kumzar|jask|chabahar|ras al[- ]khaimah)\b", I)
+_PORT_FA = re.compile(r"(?<![" + _L + r"])" + _fa("فجیره", "الفجیره", "خورفکان", "خور فکان", "کلبا", "دبا", "صحار", "شناص", "شیناس", "خصب", "مسندم",
+                                                    "کمزار", "جاسک", "چابهار", "راس الخیمه") + r"(?![" + _L + r"])")
+_HARM_EN = re.compile(r"\b(?:hit|hits|struck|strikes?|attack(?:s|ed)?|projectiles?|missiles?|drones?|mines?|explosions?|explod\w+|blasts?"
+                      r"|on fire|fires? (?:on|aboard|breaks? out)|catch(?:es)? fire|caught fire|ablaze|seiz\w+|boarded|hijack\w+|sinks?|sank|sunk"
+                      r"|damaged|distress|targeted|under fire)\b", I)
+_HARM_FA = re.compile(r"(?<![" + _L + r"])" + _fa("حمله", "حملات", "اصابت", "پرتابه", "پرتابه ای", "موشک", "پهپاد", "پهپادی", "مین", "انفجار", "منفجر",
+                                                    "آتش", "آتش سوزی", "حریق", "توقیف", "ربوده", "غرق", "هدف قرار", "آسیب دید", "آسیب دیدن", "سانحه")
+                      + r"(?![" + _L + r"])")
+
+
 # ------------------------------------------------------------------ English
 _SHIP = (r"(?:(?:super)?tankers?|vlccs?|vessels?|ships?|freighters?|bulkers?|tug ?boats?|dhows?|barges?"
          r"|(?:lng|lpg|gas|oil|crude|bulk|cargo|container|(?:car|vehicle)(?: and truck)?) carriers?(?! (?:trucks?|trailers?|lorr))|warships?)")
@@ -145,16 +158,27 @@ _NOT_FA = re.compile(r"(?<![" + _L + r"])" + _fa(
 _REPLY = re.compile(r"\s*\((?:" + fa_norm("در ادامهٔ") + r"|following):.*$")
 
 
+def near_port(lang, title):
+    """A headline about a ship attacked, on fire or seized that names a port or shore of the Gulf of Oman: news of the
+    region even when nothing else in it says where (relevance.py). How serious it is, classify.py decides."""
+    if lang == "fa":
+        t = car_ship_fa(_REPLY.sub("", fa_norm(title or "")))
+        return bool(_PORT_FA.search(t) and re.search(_SHIP_FA, t) and _HARM_FA.search(t))
+    t = _REPLY.sub("", title or "")
+    return bool(_PORT_EN.search(t) and re.search(r"\b" + _SHIP + r"\b", t, I) and _HARM_EN.search(t))
+
+
 def told(lang, title, summary=""):
     """Whether a headline tells an incident at sea in the region as done (see the module doc)."""
     if lang == "fa":
         t = car_ship_fa(_REPLY.sub("", fa_norm(title or "")))
-        if not re.search(_SHIP_FA, t) or _NOT_FA.search(t) or not _NEAR_FA.search(t + " " + fa_norm(first_sentences(summary or "", 220))):
+        if not re.search(_SHIP_FA, t) or _NOT_FA.search(t) \
+                or not (_NEAR_FA.search(t + " " + fa_norm(first_sentences(summary or "", 220))) or _PORT_FA.search(t)):
             return False
         return any(rx.search(t) for rx in _FA_RX)
     t = _REPLY.sub("", title or "")
     if not re.search(r"\b" + _SHIP + r"\b", t, I) or _NOT_EN.search(t) \
-            or not _NEAR_EN.search(t + " " + first_sentences(summary or "", 220)):
+            or not (_NEAR_EN.search(t + " " + first_sentences(summary or "", 220)) or _PORT_EN.search(t)):
         return False
     return any(rx.search(t) for rx in _EN)
 
