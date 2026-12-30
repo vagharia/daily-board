@@ -15,7 +15,7 @@ The announcements are also kept as a list (state["log"]) for the bulletin."""
 import html
 import re
 
-from . import cause, front_places, witness
+from . import cause, front_places, ship_event, witness
 from . import vessel
 from .attack_verb import actor_strikes_en, actor_strikes_fa
 from .classify import _digest_part, first_item, multi_parts
@@ -486,6 +486,9 @@ def events(m):
         return []
     if cause.of_item(m):
         return []                           # a blast told with its cause, not the war: a film shoot, a drill (`explain`)
+    if ship_event.sea_drone("fa" if m.get("lang") == "fa" else "en", (m.get("ti") if m.get("lang") == "fa" else m.get("en_ti") or m.get("ti")),
+                            m.get("su") if m.get("lang") == "fa" else m.get("en_su") or m.get("su")):
+        return []                           # an unmanned boat destroyed at sea: no air defence, no blast over a place
     if told_later(m):
         return []                           # told after the moment: a statement, a relayed outlet, a past time
     fa_t, en_t = _main_part(fa_norm(m.get("ti") or "") if m.get("lang") == "fa" else "",

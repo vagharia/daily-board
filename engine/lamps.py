@@ -75,8 +75,9 @@ _MISHAP_EN = re.compile(r"\b(gas (?:cylinder|canister|leak|pipe\w*)|cylinder|lea
                         r"|fireworks?|firecrackers?|fire (?:at|in|breaks)|blaze|accident\w*|earthquake|quake)\b", re.I)
 _MISHAP_FA = re.compile(_fa("کپسول", "نشت گاز", "گاز شهری", "گازگرفتگی", "ترکیدن", "آتش سوزی", "حریق", "اتصال برق",
                             "اتصالی", "بخاری", "آبگرمکن", "ترقه", "چهارشنبه سوری", "زلزله", "زمین لرزه", "حادثه"))
-_SEA_EN = re.compile(r"\b(tankers?|ships?|vessels?|cargo|carriers? of|lng|lpg|mines?|boats?|supertankers?)\b", re.I)
-_SEA_FA = re.compile(_fa("نفتکش", "نفت کش", "کشتی", "تانکر", "شناور", "لنج", "مین", "قایق", "ناو"))
+_SEA_EN = re.compile(r"\b((?:sea|naval|surface) drones?|unmanned \w+|tankers?|ships?|vessels?|cargo|carriers? of|lng|lpg|mines?|boats?|supertankers?)\b", re.I)
+_SEA_FA = re.compile(_fa("نفتکش", "نفت کش", "کشتی", "تانکر", "شناور", "لنج", "مین", "قایق", "ناو", "شمپاد",
+                     "پهپاد دریایی"))
 
 
 def strike(m):

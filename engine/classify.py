@@ -17,7 +17,7 @@ from .internet import internet, severity as net_severity
 from .attack_verb import actor_strikes_en
 from .mishap import air_nature, border_only, mishap
 from .strike_sense import calm_en
-from . import third
+from . import ship_event, third
 from .lexicon import COUNTRIES_RX, PEOPLE_RX, PLACES_RX, TOPICS_RX, match_keys
 from .util import fa_norm, first_sentences, strip_byline, strip_dateline, to_latin_digits
 
@@ -1397,6 +1397,9 @@ DRILL_EN = re.compile(r"\b(drills?|war ?games|(military|naval|air|joint|live[- ]
 _DRILL_HURT_EN = re.compile(r"\b(killed|dead|died|wounded|injured|casualt\w+|crash\w*)\b", I)
 
 
+SHIP_EVENT, SEA_DRONE = 82.0, 78.0         # a ship hit or on fire; an unmanned boat destroyed (ship_event.py)
+
+
 def score_en(title: str, summary: str, masked=False):
     # strike/struck/hit of an earthquake, a labour strike, a deal or a market: not an attack (strike_sense.py)
     t, s = crowd_revenge(calm_en(title or "")), crowd_revenge(calm_en(summary or ""))
@@ -1428,6 +1431,17 @@ def score_en(title: str, summary: str, masked=False):
         best, title_best, kinetic_in_title = max(best, VERB_ATTACK), max(title_best, VERB_ATTACK), True
         topics.add("military")
         flags.add("kinetic")
+    # a ship on fire, hit, exploding or seized told as done, and an unmanned boat destroyed, in any form of sentence
+    # (ship_event.py): the report itself, though an agency or a navy tells it ("UKMTO: tanker hit…")
+    at_sea = ship_event.told("en", t, s)
+    usv = not at_sea and ship_event.sea_drone("en", t, s)
+    if at_sea or usv:
+        w = SHIP_EVENT if at_sea else SEA_DRONE
+        best, title_best, kinetic_in_title = max(best, w), max(title_best, w), True
+        topics |= {"maritime", "military"}
+        flags |= {"kinetic", "maritime_incident"} if at_sea else {"kinetic"}
+        if usv:
+            flags -= {"hormuz_closure"}        # "… attempting to lay mines in the Strait": the boat, not the strait
     if best == 0:
         best = 22.0
     if DENIAL.search(t) and best >= 45:
@@ -1473,7 +1487,7 @@ def score_en(title: str, summary: str, masked=False):
     if MEDIA_CITE.search(t):
         best = min(best, 56)
         flags.add("analysis")
-    if flags & HARD_EVENTS and not _strong_kinetic(t) and (HYPO.search(t) or _quote(t)):
+    if flags & HARD_EVENTS and not (at_sea or usv) and not _strong_kinetic(t) and (HYPO.search(t) or _quote(t)):
         best = min(best, 66 if HYPO.search(t) else 64)   # "threatens to strike", "plans attacks", "X: …attack…"
         flags -= HARD_EVENTS
         flags |= {"speculative", "threat"} if HYPO.search(t) else {"quote"}
@@ -1534,9 +1548,13 @@ def _quote(t):
     return bool(m) and not _NOT_SPEAKER.search(m.group(1))
 
 
+# "… if attacked", "unless struck": a condition, nothing completed
+_IF_DONE = re.compile(r"\b(?:if|unless|when|should)\s+(?:\w+\s+){0,2}?(?:attacked|struck|bombed|hit|closed|blocked)\b", I)
+
+
 def _strong_kinetic(t):
     """A completed action in the headline keeps an item kinetic even if it also says 'warns' or 'could'."""
-    return {"kinetic"} if _STRONG.search(t) else set()
+    return {"kinetic"} if _STRONG.search(_IF_DONE.sub(" ", t)) else set()
 
 
 THIRD_CAP = 56.0

@@ -9,7 +9,7 @@ import re
 from . import evac
 from .attack_verb import actor_strikes_fa
 from .strike_sense import calm_fa
-from . import third
+from . import ship_event, third
 from .util import fa_norm, to_latin_digits
 
 KINETIC_BASE = 70
@@ -428,8 +428,15 @@ _LONG_SINCE = re.compile(F("سرانجام", "بالاخره", "ماه ها بع
                            "اکنون پس از", "حالا پس از"))
 
 
+# «کریدور جعلی جنوب تنگه هرمز»: how the IRGC names a sea lane, not a report denied as fake
+_FAKE_ROUTE = re.compile(R("کریدور", "re:\\s*", "جعلی"))
+
+
 def _crowd_revenge(text):
     return _CROWD_REVENGE.sub(lambda m: re.sub(R("انتقام|تلافی"), "دادخواهی", m.group(0)), text)
+
+
+SHIP_EVENT, SEA_DRONE = 82.0, 78.0         # a ship hit or on fire; an unmanned boat destroyed (ship_event.py)
 
 
 def score_fa(title: str, summary: str, masked=False):
@@ -437,6 +444,7 @@ def score_fa(title: str, summary: str, masked=False):
     t, s = fa_norm(to_latin_digits(title or "")), fa_norm(to_latin_digits(summary or ""))
     t, s = BOMBED_ADJ.sub(" ", t), BOMBED_ADJ.sub(" ", s)
     t, s = _crowd_revenge(t), _crowd_revenge(s)
+    t = _FAKE_ROUTE.sub("کریدور", t)
     t, s = calm_fa(t), calm_fa(s)          # a heart attack, a dog's attack: not of the war (strike_sense.py)
     rest, abroad = (t, False) if masked else third.calm_fa(t)     # «حمله آمریکا به کوبا»: no attack of the war (third.py)
     if not masked:
@@ -466,9 +474,19 @@ def score_fa(title: str, summary: str, masked=False):
         best, title_best, kinetic_in_title = max(best, VERB_ATTACK), max(title_best, VERB_ATTACK), True
         topics.add("military")
         flags.add("kinetic")
+    # «سه نفتکش … دچار آتش‌سوزی شدند»، «آتش‌سوزی ۳ نفتکش»، «انهدام شناور بدون سرنشین» (ship_event.py)
+    at_sea = ship_event.told("fa", t, s)
+    usv = not at_sea and ship_event.sea_drone("fa", t, s)
+    if at_sea or usv:
+        w = SHIP_EVENT if at_sea else SEA_DRONE
+        best, title_best, kinetic_in_title = max(best, w), max(title_best, w), True
+        topics |= {"maritime", "military"}
+        flags |= {"kinetic", "maritime_incident"} if at_sea else {"kinetic"}
+        if usv:
+            flags -= {"hormuz_closure"}        # "… attempting to lay mines in the Strait": the boat, not the strait
     if best == 0:
         best = 22.0
-    strong = bool(STRONG.search(t)) and not FUTURE_ACT.search(t)
+    strong = (bool(STRONG.search(t)) and not FUTURE_ACT.search(t)) or at_sea or usv
     if DEESCALATE.search(t) and "threat" in flags:
         best = min(best, 45)
         flags.discard("threat")
