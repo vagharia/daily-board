@@ -83,6 +83,8 @@ cl = one("Indian sailor", [
         "Reuters: A drone attack on a ship in the Strait of Hormuz killed an Indian sailor"),
 ])
 c = refresh(cl.clusters[0])
+check(c["en"]["ti"].startswith("Drone attack kills") if c.get("en") else "consulate" not in next(
+    m["ti"] for m in c["m"] if m["k"] == c["en_from"]), "the headline tells the death, not the consulate's help")
 check(not c.get("unconf"), "no 'one channel only' label once a news outlet has the story")
 c["fa"], c["en"] = {"ti": "x"}, {"ti": "x"}
 check("فعلاً فقط یک کانال" not in alerts._story(c), "alert text without the label")

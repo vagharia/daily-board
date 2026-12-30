@@ -6,7 +6,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from engine import flash, lamps, not_event  # noqa: E402
 from engine.classify import HARD_EVENTS, classify  # noqa: E402
-from engine.cluster import Clusterer, refresh  # noqa: E402
+from engine.cluster import Clusterer, features, refresh  # noqa: E402
 
 T = 1798500000
 n = bad = 0
@@ -78,8 +78,13 @@ a, b = rep("en", LATE), rep("en", LATE, s="bbc", t=T + 60)
 check(story([dict(a), dict(b)])["tier"] == "red", "on time: red")
 check(story([dict(a, late=1)])["tier"] == "orange", "33 hours late: not red")
 check(story([dict(a, late=1), dict(b)])["tier"] == "red", "one report on time keeps it red")
-q = [rep("fa", "قطر: به نفتکش ما در تنگه هرمز حمله شد"), rep("fa", "قیمت نفت در پی حمله به نفتکش‌ها در تنگه هرمز افزایش یافت", s="iranintl", t=T + 7200)]
+q = [rep("fa", "شرکت قطری آسیب‌دیدن یک نفتکش گاز طبیعی خود را در تنگه هرمز تأیید کرد", s="isna"),
+     rep("fa", "قطر: به نفتکش ما در تنگه هرمز حمله شد", s="irna", t=T + 720),
+     rep("fa", "قیمت نفت در پی حمله به نفتکش‌ها در تنگه هرمز افزایش یافت", s="iranintl", t=T + 12000)]
 cl = Clusterer([])
-check(cl.add(q[0])[0] is not cl.add(q[1])[0], "the oil price is no report of the attack")
+at = [cl.add(m)[0] for m in q]
+check(at[0] is at[1] and at[2] is not at[1], "the oil price is no report of the attack")
+at[0].pop("flags", None)                               # as while the stories are rebuilt (recluster)
+check(cl._topic_conflict(features(q[2]), at[0]["id"]), "the same with no flags on the story yet")
 print(f"{n - bad}/{n} ok")
 sys.exit(1 if bad else 0)

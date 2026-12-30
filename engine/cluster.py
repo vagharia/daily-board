@@ -1884,7 +1884,8 @@ class Clusterer:
 
     def _topic_conflict(self, f, cid):
         kin = [bool(y.get("mkt")) for y in self.tok.get(cid, {}).values()]
-        if kin and ((f.get("mkt") and not any(kin) and "maritime_incident" in (self.byid[cid].get("flags") or []))
+        if kin and ((f.get("mkt") and not any(kin) and any(
+                "maritime_incident" in (m.get("flags") or []) for m in self.byid[cid]["m"]))      # c["flags"] isn't set while re-clustering
                     or (f.get("inc") and all(kin))):
             return True                                  # "oil rises after attacks on tankers" is not the attack
         x, ys = f.get("topic"), [y for y, _ in self.topics.get(cid, ())]
@@ -2315,7 +2316,7 @@ def refresh(c):
         c["green"] = True
     else:
         c.pop("green", None)
-    done = _told_done(ms)
+    done = _told_done(ms) or sea_story.told_first(ms)
     en_rep = _pick(ms, "en", done)
     fa_native = [m for m in ms if m.get("lang") == "fa" and m.get("rel", 0) >= 0.8]
     fa_rep = _pick(fa_native, "fa", done) if fa_native else None

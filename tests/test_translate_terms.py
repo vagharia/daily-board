@@ -35,6 +35,16 @@ for src, out, want in (
      "ترامپ می‌گوید ایران «به‌شدت خواهان» پایان جنگ است"),
     ("US attack on Cuba shows ‘desperation’ to end war on Iran", "حمله آمریکا به کوبا نشان دهنده «یأس» برای پایان دادن به جنگ است",
      "حمله آمریکا به کوبا نشان دهنده «استیصال» برای پایان دادن به جنگ است"),
+    ("Qatari Gas Transport company confirms tanker hit in Strait of Hormuz Monday",
+     "شرکت حمل و نقل گاز قطر روز دوشنبه سقوط نفتکش در تنگه هرمز را تایید کرد",
+     "شرکت حمل و نقل گاز قطر روز دوشنبه اصابت به نفتکش در تنگه هرمز را تایید کرد"),
+    ("UK maritime agency: Tanker struck in Persian Gulf, all crew safe after fire extinguished",
+     "آژانس دریانوردی انگلیس: نفتکش در خلیج فارس سقوط کرد، همه خدمه سالم هستند",
+     "آژانس دریانوردی انگلیس: نفتکش در خلیج فارس هدف قرار گرفت، همه خدمه سالم هستند"),
+    ("UKMTO: Tanker struck by 'unknown projectile' in Hormuz", 'UKMTO: نفتکش در هرمز با "پرتابه ناشناخته" اصابت کرد',
+     'UKMTO: نفتکش در هرمز هدف "پرتابه ناشناخته" قرار گرفت'),
+    ("Oil falls after tanker hit in Hormuz", "سقوط نفت پس از حمله به نفتکش", "سقوط نفت پس از حمله به نفتکش"),
+    ("Drone crashes near ship hit in Hormuz", "سقوط کشتی", "سقوط کشتی"),
     ("Families desperate, hope fades", "خانواده‌ها ناامید هستند", "خانواده‌ها ناامید هستند"),
 ):
     eq(fix_terms(src, out, "fa"), want, src)

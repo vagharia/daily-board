@@ -238,3 +238,29 @@ def in_time(x, t, first, last):
     if x.get("new") and not x.get("n"):
         return abs(t - first) <= (PROJ_NEW if x["k"] == "proj" else NEW_SPAN)
     return -NEW_SPAN <= t - first <= span and t - last <= quiet
+
+
+# a headline about what followed ("Dubai consulate pledges support after Indian sailor killed…", «پس از کشته شدن…»), a
+# live page: never the headline of the story while another report tells the attack itself
+_FOLLOW_EN = re.compile(r"\b(?:after|following|over|in wake of|days after)\b[^.;]*\b(?:killed|dead|died|deaths?|killing|hit|struck|attack\w*|strikes?)\b"
+                        r"|\b(?:war|live)\s+(?:latest|updates?)\b|\blive\b\s*[:—–-]", I)
+_FOLLOW_FA = re.compile(r"(?:" + fa_norm("پس از|بعد از|در پی|به دنبال") + r")\s*(?:\S+\s+){0,2}?(?:" + fa_norm("کشته شدن|جان باختن|مرگ|حمله|اصابت")
+                        + r")")
+_ATTACK_EN = re.compile(r"\b(?:kill(?:s|ed)|hit|struck|strikes?|attack(?:s|ed)?|dies|died)\b", I)
+
+
+def told_first(ms):
+    """Keys of the reports telling the incident itself, when the story of a sailor killed or hurt also has reports telling
+    only what followed; else an empty set. The story's headline is taken from them (cluster._pick)."""
+    if not any((mark(m) or {}).get("k") == "crew" for m in ms):
+        return set()
+    told = set()
+    for m in ms:
+        x = mark(m)
+        if not x or x["k"] != "crew":
+            continue
+        fa = to_latin_digits(fa_norm(m.get("ti") or "")) if m.get("lang") == "fa" else ""
+        en = "" if fa else m.get("en_ti") or m.get("ti") or ""
+        if (fa and not _FOLLOW_FA.search(fa)) or (en and not _FOLLOW_EN.search(en) and _ATTACK_EN.search(en)):
+            told.add(m["k"])
+    return told if told and len(told) < len(ms) else set()

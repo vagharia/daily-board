@@ -32,7 +32,7 @@ EN_PRE = [
     # the same in lower case at the head of a headline ("Tanker attacked off Iraq, another in Hormuz" came out as the
     # tanker attacking): only when no other verb follows in the clause
     (SHIP_PASSIVE := re.compile(
-        r"^((?:[^:]{2,40} says: )?(?:(?:[Aa]nother|[Aa]n?|[Tt]he|[Tt]wo|[Tt]hree|[Ff]our|[Ff]ive|[Ss]ix|[Ss]econd|[Tt]hird|\d+|[Oo]il|LNG|LPG|[Gg]as|[Cc]argo|[Cc]ontainer"
+        r"^((?:[^:]{2,40}: )?(?:(?:[Aa]nother|[Aa]n?|[Tt]he|[Tt]wo|[Tt]hree|[Ff]our|[Ff]ive|[Ss]ix|[Ss]econd|[Tt]hird|\d+|[Oo]il|LNG|LPG|[Gg]as|[Cc]argo|[Cc]ontainer"
         r"|[Mm]erchant|[Cc]ommercial|[Ff]uel|[Cc]rude|[Mm]ore|[A-Z][a-z]+(?:i|an|ese|ish)|[A-Z][a-z]+-flagged)\s+){0,4}"
         r"(?:[Tt]ankers?|[Vv]essels?|[Ss]hips?|[Tt]ugs?|[Bb]oats?|[Ff]reighters?|[Cc]arriers?))\s+(hit|struck|attacked|seized|targeted|damaged)"
         r"(?=\s+(?:off|in|near|by|while|during|at|outside|close)\b)(?![^,:;]*\b(?:is|are|was|were|has|have|sinks?|catch(?:es)?|burns?|leaks?"
@@ -115,6 +115,16 @@ _EAGER_SRC = re.compile(r"\bdesperate\b\W{0,2}\s+for\b", re.I)
 _EAGER_FA = [(re.compile(r"از\s+((?:[^\s.،؛«»]+\s+){1,5}?)[«\"“]?ناامید[»\"”]?\s+(است|هستند)"), r"«به‌شدت خواهان» \1\2"),
              (re.compile(r"[«\"“]?ناامید[»\"”]?\s+(?:از|برای)\s+"), "«به‌شدت خواهان» ")]
 _DESPERATION_SRC = re.compile(r"\bdesperation\b", re.I)
+# "tanker hit / struck" read as the ship falling (سقوط) or as the one that hit («نفتکش … با پرتابه اصابت کرد»)
+_SHIP_HIT_SRC = re.compile(r"\b(?:tankers?|vessels?|ships?|carriers?|freighters?|boats?)\s+(?:was\s+|were\s+)?(?:hit|struck|attacked|targeted)\b", re.I)
+_FALL_SRC = re.compile(r"\b(?:crash\w*|fall\w*|fell|sink\w*|sank|sunk|plung\w*|tumbl\w*|drop\w*|slump\w*|down(?:ed)?|collaps\w*|slid\w*)\b", re.I)
+_SHIP_WORD_FA = r"((?:ابر)?(?:نفتکش|تانکر|کشتی|شناور)(?:[\u200c\s]?ها)?)"
+_SHIP_HIT_FA = [(re.compile(r"سقوط\s+" + _SHIP_WORD_FA + r"(?![ء-ۿ])"), r"اصابت به \1"),
+                (re.compile(_SHIP_WORD_FA + r"((?:\s+[^\s.،؛:]+){0,8}?)\s+سقوط\s+(کرد|کردند)(?![ء-ۿ])"),
+                 lambda m: m.group(1) + m.group(2) + " هدف قرار " + ("گرفتند" if m.group(3) == "کردند" else "گرفت")),
+                (re.compile(_SHIP_WORD_FA + r"((?:\s+[^\s.،؛:]+){0,6}?)\s+با\s+([«\"“]?پرتابه(?:[\u200c\s]?های?)?(?:\s+[^\s.،؛:]+){0,2}?)"
+                            r"\s+اصابت\s+(کرد|کردند)(?![ء-ۿ])"),
+                 lambda m: m.group(1) + m.group(2) + " هدف " + m.group(3) + " قرار " + ("گرفتند" if m.group(4) == "کردند" else "گرفت"))]
 # a ship attacked, told in Persian as the attacker (`stale`: asked again)
 _SHIP_ACTIVE_FA = re.compile(r"(?:نفتکش|تانکر|کشتی|شناور)[^.؛]*(?<!مورد )(?:حمله\s+(?:کرد|کردند)|ضربه\s+(?:زد|زدند))\s*[.!]?\s*$")
 _LINEBREAKS = re.compile(r"[\r\n  \u0085\v\f]+")
@@ -294,6 +304,9 @@ def fix_terms(src, out, tl):
         out = _SEA_MINE_FA.sub(lambda m: "مین‌های دریایی" if m.group(1) else "مین دریایی", out)
     if _PROJECTILE_SRC.search(src) and not _BULLET_SRC.search(src):
         out = re.sub(r"(?<![ء-ۿ])گلوله(?=[\s\u200c،.؛:!؟»]|$)", "پرتابه", out)
+    if _SHIP_HIT_SRC.search(src) and not _FALL_SRC.search(src):
+        for rx, rep in _SHIP_HIT_FA:
+            out = rx.sub(rep, out)
     if _DRONE_SRC.search(src):
         for rx, rep in _DRONE_FA:
             out = rx.sub(rep, out)
