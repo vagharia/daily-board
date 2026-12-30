@@ -83,7 +83,7 @@ S5_FA = (r"(?:آتش\s*بس|توافق|تفاهم\s*نامه|ترک\s*مخاصم
          r"|محاصره[^.؛]{0,15}(?:لغو\s*شد|برداشته\s*شد|رفع\s*شد|پایان\s*یافت)|تحریم\s*ها?[^.؛]{0,20}(?:لغو\s*شد|برداشته\s*شد|رفع\s*شد|تعلیق\s*شد)"
          r"|(?:لغو|تعلیق)\s*(?:کرد|کردند)\s*[^.؛]{0,10}تحریم|تبادل\s*زندانیان\s*(?:انجام\s*شد|صورت\s*گرفت)|زندانیان[^.؛]{0,15}آزاد\s*شدند"
          r"|نیروها[^.؛]{0,20}عقب\s*نشینی\s*(?:کردند|کرد)")
-S4_FA = (r"به\s*توافق\s*(?:رسیدند|رسید|دست\s*یافتند)|توافق\s*(?:شد|حاصل\s*شد|کردند)|(?:بر\s*سر|درباره)\s*آتش\s*بس\s*توافق"
+S4_FA = (r"به\s*توافق\s*(?:(?:آتش\s*بس|صلح|موقت|نهایی|اولیه)\s*){0,2}(?:رسیدند|رسید|دست\s*یافتند)|توافق\s*(?:شد|حاصل\s*شد|کردند)|(?:بر\s*سر|درباره)\s*آتش\s*بس\s*توافق"
          r"|آتش\s*بس[^.؛]{0,30}(?:اجرایی|آغاز|برقرار|اجرا)\s*(?:می\s*شود|خواهد\s*شد)|اعلام\s*آتش\s*بس|آتش\s*بس\s*(?:را\s*)?اعلام\s*(?:شد|کرد|کردند)"
          r"|موافقت\s*(?:کرد|کردند)[^.؛]{0,25}(?:آتش\s*بس|توافق|بازگشایی|لغو|تبادل|عقب\s*نشینی)")
 S3_FA = (r"(?:مذاکرات|دور\s*\S+\s*(?:از\s*)?مذاکرات|نشست|دیدار|گفتگو|گفت\s*وگو|تماس\s*تلفنی)[^.؛]{0,45}"
@@ -141,6 +141,59 @@ _ESCAL_EN = re.compile(r"\b(?:strikes?|struck|attacks?|attacked|bomb\w*|missiles
 _ESCAL_FA = re.compile(fa_norm("حمله|حملات|ضربه|بمباران|موشک|توطئه|طرح حمله"))
 
 
+# ------------------------------------------------------------------ are Iran and America (or Israel) the two who talk?
+# Naming Iran is not enough: "Israel national security adviser to meet US VP Vance on Iran" is a meeting of Israel and
+# America ABOUT Iran. What a meeting is about is taken out first (_ABOUT_*), quoted words too; then both sides must be
+# named as those who talk (_parties): "between X and Y", "X and Y", "X-Y talks", "X met / held talks with Y",
+# «دیدار / گفتگوی X با Y»، «X و Y … مذاکره کردند».
+_QUOTED = re.compile(r"[‘“\"«][^’”\"»]{4,120}[’”\"»]|(?<!\w)'[^']{8,120}'(?!\w)")
+_ABOUT_EN = re.compile(
+    r"\b(?:on|about|over|regarding|concerning|against|amid|as|after|before|to discuss|discuss(?:es|ed|ing)?|despite)\s+(?:the\s+|a\s+|its\s+)?"
+    r"(?:[\w-]+\s+){0,3}?iran(?:ian|['’]s)?\b(?:\s+(?:war|conflict|policy|file|issue|crisis|deal|strikes?|attacks?|threats?|plan"
+    r"|nuclear\s+\w+|response))?"
+    r"|\b(?:war|conflict|campaign|strikes?|attacks?|sanctions?)\s+(?:in|on|with|against)\s+iran\b"
+    r"|\biran(?:ian)?\s+(?:war|conflict|policy|file|issue|crisis|strikes?|attacks?|threats?|response|hawks?|embassy|proposals?|offers?"
+    r"|options?)\b", re.I)
+_ABOUT_FA = re.compile(fa_norm(
+    r"(?:درباره(?:ی)?|در\s*باره|در\s*مورد|درمورد|پیرامون|با\s*موضوع|با\s*محوریت|بر\s*سر|راجع\s*به|در\s*خصوص|درخصوص|علیه)\s*(?:\S+\s+){0,4}?"
+    r"(?:ایران|تهران|جمهوری\s*اسلامی)|(?:جنگ|پرونده|مسیله|مساله|موضوع|بحران|تحولات)\s*(?:با\s*|علیه\s*)?(?:ایران|جمهوری\s*اسلامی)"))
+_IRP = IR_SIDE_EN.replace("iran\\w*", "iran(?:ians?|['’]s)?")
+_TALK_EN = (r"(?:met|meets?|meeting|holds?\s+(?:[\w-]+\s+){0,2}talks|held\s+(?:[\w-]+\s+){0,3}(?:talks|meeting|round)|spoke|speaks|talked|phoned"
+            r"|sat down|calls?|called|negotiat\w+|in talks)")
+_GAP = r"(?:(?!(?:on|about|over|to|for|after|amid|as|if|while|regarding|but|says?|said)\b)[\w'’.-]+\s+)"
+_PARTIES_EN = []
+for _a, _b in ((_IRP, OTHER_SIDE_EN), (OTHER_SIDE_EN, _IRP)):
+    _PARTIES_EN += [
+        re.compile(_a + r"\s*(?:" + _GAP + r"){0,3}(?:,|and|&|-|–|—|/)\s*(?:" + _GAP + r"){0,2}" + _b, re.I),
+        re.compile(_a + r"[^.;:]{0,60}?\b" + _TALK_EN + r"\s+(?:(?:by phone|directly|face to face|with|to)\s+){0,2}(?:" + _GAP + r"){0,3}" + _b, re.I)]
+_PARTIES_EN.append(re.compile(r"\b(?:talks|negotiations|meetings?|round|call)\b[^.;:]{0,30}?\bwith\s+(?:" + _GAP + r"){0,2}" + _IRP, re.I))
+_IR_FA_P = r"(?:" + IR_SIDE_FA + r"|جمهوری\s*اسلامی)(?:ی)?"
+_OT_FA_P = r"(?:" + OTHER_SIDE_FA + r"|وزیر\s*(?:امور\s*)?خارجه\s*آمریکا)(?:ی)?"
+_TALK_FA = r"(?:دیدار|ملاقات|گفتگو|گفت\s*وگو|مذاکره|مذاکرات|نشست|تماس|رایزنی)"
+_G_FA = r"(?:(?!درباره|برای|پس\s|بعد\s|تا\s|که\s|درمورد|گفت\s)[^\s.؛:،]+\s+)"
+_PARTIES_FA = []
+for _a, _b in ((_IR_FA_P, _OT_FA_P), (_OT_FA_P, _IR_FA_P)):
+    _PARTIES_FA += [
+        re.compile(fa_norm(_a + r"\s*(?:" + _G_FA + r"){0,3}(?:و|-|–|/)\s*(?:" + _G_FA + r"){0,2}") + fa_norm(_b)),
+        re.compile(fa_norm(_a) + r"\s*(?:" + fa_norm(_G_FA) + r"){0,4}" + fa_norm("با") + r"\s+(?:" + fa_norm(_G_FA) + r"){0,4}" + fa_norm(_b)
+                   + r"(?=[^.؛]{0,60}" + fa_norm(_TALK_FA) + r")"),
+        re.compile(fa_norm(_TALK_FA) + r"(?:ی|های)?\s*(?:" + fa_norm(_G_FA) + r"){0,3}" + fa_norm(_a) + r"\s*(?:" + fa_norm(_G_FA) + r"){0,3}"
+                   + fa_norm("با") + r"\s+(?:" + fa_norm(_G_FA) + r"){0,4}" + fa_norm(_b))]
+_PARTIES_FA.append(re.compile(fa_norm(r"(?:مذاکره|مذاکرات|گفتگو|گفت\s*وگو|دیدار|نشست)") + r"(?:ی|های)?\s*(?:" + fa_norm(_G_FA) + r"){0,3}" + fa_norm(r"با\s+(?:ایران|تهران)")))
+# "Meet the architect behind Trump's ballroom": a feature introducing someone
+_MEET_THE = re.compile(r"(?:^|[:;—–|]\s*|\.\s+)\W*meet\s+(?:the|an?|your|our|\w+,)\b", re.I)
+_TO_COME = re.compile(r"\b(?:to|will|would|shall|due|set|expected|scheduled|planning|plans)\s+(?:to\s+)?(?:\w+\s+)?$", re.I)
+
+
+def _parties(lang, t):
+    """Iran and America (or Israel) are named as the two who meet or talk, not Iran as what others talk about."""
+    if lang == "fa":
+        t = _ABOUT_FA.sub(" | ", _QUOTED.sub(" | ", t))
+        return any(rx.search(t) for rx in _PARTIES_FA)
+    t = _ABOUT_EN.sub(" | ", _QUOTED.sub(" | ", t))
+    return any(rx.search(t) for rx in _PARTIES_EN)
+
+
 def _rx(p, flags=0):
     return re.compile(p, flags)
 
@@ -187,12 +240,18 @@ def grade(lang, title, summary="", rel=0.6, channel=False):
         # something still to come: an agreed ceasefire starting tomorrow stays agreed (4); talks or an offer to come
         # are only a contact
         stage = 4 if stage >= 4 else min(stage, 1)
+    elif stage == 3 and lang != "fa" and (_MEET_THE.search(t) or _TO_COME.search(t[:m_stage.start()])):
+        stage = 1                                    # "… to meet US VP Vance": still to come; "Meet the architect …": a feature
     if stage == 3 and (_OWN_SIDE_FA if lang == "fa" else _OWN_SIDE_EN).search(t):
         stage = 1                                    # a leader meeting his own commanders is not talks
     if stage in (2, 3) and (_ESCAL_FA if lang == "fa" else _ESCAL_EN).search(t):
         stage = 1                                    # "… as U.S. said to plot strikes": the headline tells of attacks
     both = bool(X["ir"].search(t)) and bool(X["us"].search(t))         # in the headline itself
-    direct = both and not (X["other"].search(t) and not X["ir"].search(t))
+    direct = both
+    talked = stage == 3
+    cease = re.search(r"آتش\s*بس|ترک\s*مخاصمه|پایان\s*(?:دادن\s*به\s*)?جنگ|صلح|cease-?fire|truce|end (?:of |to )?the war|peace", t, re.I)
+    if direct and (talked or (stage >= 4 and not cease)) and not _parties(lang, t) and not (stage >= 4 and core):
+        direct = False                               # others talking, or agreeing, about Iran
     if X["off"].search(t) and not core:
         stage = min(stage, 1)                        # talks on deportations, visas, sport: not about the war
     if stage >= 2 and not core:
