@@ -69,11 +69,11 @@ MINOR_EN = (r"\b(?:humanitarian pause|corridor|aid deliveries|airspace reopen\w*
             r"|resum\w*[^.]{0,15}flights?|mine[- ]?clearing|demining)\b")
 # talks on a matter outside the war (deporting nationals, migrants, visas, consular work, students, pilgrims, sport):
 # not de-escalation, even when Iran and America are the two sides ("held talks with Iran on deporting Iranians")
-OFF_FA = (r"اخراج|دیپورت|مهاجر|مهاجرت|پناهجو|پناهنده|پناهندگی|ویزا|روادید|کنسولی|اتباع|دانشجو|زائر|زائران|حج(?![؀-ۿ])"
+OFF_FA = (r"اخراج|دیپورت|مهاجر|مهاجرت|پناهجو|پناهنده|پناهندگی|ویزا|روادید|کنسولی|اتباع|دانشجو|زائر|زائران|حج(?![ء-ۿ])"
           r"|جام\s*جهانی|فوتبال|ورزش|المپیک|گردشگر|زلزله")
 OFF_EN = (r"\b(?:deport\w*|immigra\w*|migrants?|migration|refugees?|asylum|visas?|consular|repatriat\w*|nationals"
           r"|students?|pilgrims?|hajj|world cup|football|soccer|olympic\w*|touris\w*|earthquake)\b")
-OTHER_FRONT_FA = r"غزه|حماس(?![؀-ۿ])|لبنان|حزب\s*الله|یمن|حوثی|انصارالله|عربستان|سوریه|اوکراین|روسیه"
+OTHER_FRONT_FA = r"غزه|حماس(?![ء-ۿ])|لبنان|حزب\s*الله|یمن|حوثی|انصارالله|عربستان|سوریه|اوکراین|روسیه"
 OTHER_FRONT_EN = r"\b(?:gaza|hamas|leban\w*|hezbollah|yemen\w*|houthis?|saudi\w*|syria\w*|ukrain\w*|russia\w*)\b"
 
 # ------------------------------------------------------------------ how far

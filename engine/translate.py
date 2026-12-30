@@ -118,12 +118,12 @@ MONTHS_FA = ["ژانویه", "فوریه", "مارس", "آوریل", "مه", "ژ
 _DIG = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 _FA_DIG = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 _D = r"([0-9۰-۹٠-٩]{1,2})"
-_SOLAR_SRC = re.compile(_D + r"\s*(?:ام\s*)?(" + "|".join(SOLAR_FA) + r")(?![؀-ۿ])")
+_SOLAR_SRC = re.compile(_D + r"\s*(?:ام\s*)?(" + "|".join(SOLAR_FA) + r")(?![ء-ۿ])")
 _EN_ABBR = {m[:3].lower(): i for i, m in enumerate(MONTHS_EN)} | {"sept": 8}
 _EN_MON = r"(" + "|".join(MONTHS_EN) + r"|(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.?)"
 _GREG_SRC = re.compile(r"\b" + _EN_MON + r"\s+(\d{1,2})(?:st|nd|rd|th)?\b|\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?"
                        + _EN_MON + r"\b")
-_GREG_SRC_FA = re.compile(_D + r"\s*(" + "|".join(MONTHS_FA) + r")(?![؀-ۿ])")
+_GREG_SRC_FA = re.compile(_D + r"\s*(" + "|".join(MONTHS_FA) + r")(?![ء-ۿ])")
 _ANY_MON_EN = r"(" + "|".join(MONTHS_EN + SOLAR_EN) + r"|(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.?)"
 
 

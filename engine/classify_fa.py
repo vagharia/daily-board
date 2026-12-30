@@ -9,6 +9,7 @@ import re
 from . import evac
 from .attack_verb import actor_strikes_fa
 from .strike_sense import calm_fa
+from . import third
 from .util import fa_norm, to_latin_digits
 
 KINETIC_BASE = 70
@@ -431,12 +432,18 @@ def _crowd_revenge(text):
     return _CROWD_REVENGE.sub(lambda m: re.sub(R("انتقام|تلافی"), "دادخواهی", m.group(0)), text)
 
 
-def score_fa(title: str, summary: str):
+def score_fa(title: str, summary: str, masked=False):
     """(severity, topics, flags) for a Persian headline and text."""
     t, s = fa_norm(to_latin_digits(title or "")), fa_norm(to_latin_digits(summary or ""))
     t, s = BOMBED_ADJ.sub(" ", t), BOMBED_ADJ.sub(" ", s)
     t, s = _crowd_revenge(t), _crowd_revenge(s)
     t, s = calm_fa(t), calm_fa(s)          # a heart attack, a dog's attack: not of the war (strike_sense.py)
+    rest, abroad = (t, False) if masked else third.calm_fa(t)     # «حمله آمریکا به کوبا»: no attack of the war (third.py)
+    if not masked:
+        s = third.calm_fa(s)[0]
+    if abroad:
+        from .classify import third_grade
+        return third_grade("fa", rest, score_fa(title, summary, True), score_fa(rest, s, True), actor_strikes_fa(rest))
     best, topics, flags, kinetic_in_title, title_best = 0.0, set(), set(), False, 0.0
     for rx, base, tp, fl in PATTERNS:
         if rx.search(t):

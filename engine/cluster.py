@@ -98,8 +98,8 @@ NONCORE_FACTOR, NONCORE_CAP = 0.6, 55.0
 # most (it can get in through oil or gold news), never an orange story
 REGION_CTRY = {"ir", "il", "gulf", "yemen", "iraq", "lebanon", "syria"}
 OTHER_WAR = re.compile(r"\b(ukrain\w*|kyiv|kiev|zelensk\w*|donbas+|donetsk|luhansk|crimea\w*|kursk|zaporizh\w*|kharkiv"
-                       r"|odesa|odessa|venezuel\w*|caracas|maduro|taiwan\w*|sudan\w*|kashmir)\b"
-                       r"|اوکراین|کی‌یف|کییف|زلنسکی|ونزوئلا|تایوان|سودان", re.I)
+                       r"|odesa|odessa|venezuel\w*|caracas|maduro|taiwan\w*|sudan\w*|kashmir|cuba\w*|havana)\b"
+                       r"|اوکراین|کی‌یف|کییف|زلنسکی|ونزوئلا|تایوان|سودان|کوبا|هاوانا", re.I)
 REGION_WORDS = re.compile(r"\b(middle east|mideast|west asia|levant|red sea|persian gulf|gulf (states|arab|countries"
                           r"|nations|region|allies)|hormuz|palestin\w*|hamas|hezbollah|houthis?|egypt\w*|suez|sinai"
                           r"|turk(ey|iye|ish)|qatar\w*|saudi\w*|emirat\w*|kuwait\w*|bahrain\w*|oman\w*|jordan\w*)\b"

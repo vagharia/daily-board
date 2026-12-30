@@ -17,6 +17,7 @@ from .internet import internet, severity as net_severity
 from .attack_verb import actor_strikes_en
 from .mishap import air_nature, border_only, mishap
 from .strike_sense import calm_en
+from . import third
 from .lexicon import COUNTRIES_RX, PEOPLE_RX, PLACES_RX, TOPICS_RX, match_keys
 from .util import fa_norm, first_sentences, strip_byline, strip_dateline, to_latin_digits
 
@@ -256,7 +257,7 @@ def cable(lang, t, s=""):
         return None
     return "attack" if _CABLE_ATTACK_EN.search(text) else "cut"
 FAR_CAP = 40.0
-_FA_L = "\u0600-\u06FF"
+_FA_L = "\u0621-\u06FF"          # letters only: «،» and «؛» end a word
 _FAR_FA = re.compile(r"(?<![" + _FA_L + r"])(?:چین|چینی|پکن|هند|هندی|هندوستان|دهلی|هیمالیا|کوبا|هاوانا|ونزوئلا|کاراکاس|تایوان|ژاپن"
                      r"|توکیو|کره|پیونگ\s*یانگ|سئول|فیلیپین|آمریکای\s*لاتین|آفریقا|روسیه|کرملین|مسکو|پوتین|اوکراین)"
                      r"(?![" + _FA_L + r"])")
@@ -924,7 +925,7 @@ def _other_market(lang, t):
 DOMESTIC_EVENT_SEV, DOMESTIC_EVENT_CAP, DOMESTIC_TOLL_CAP = 50.0, 60.0, 40.0
 _SE_FA = re.compile(fa_norm("سیستان|بلوچستان|زاهدان|سراوان|ایرانشهر|راسک|میرجاوه|نیکشهر|چابهار|زابل|سرباز|سرآوان|کنارک"
                             "|دشتیاری|مهرستان|سیب و سوران|جکیگور|پیشین|جنوب شرق|جنوب‌شرق|جنوب شرقی|جیش الظلم|جیش العدل")
-                    + r"|(?<![؀-ۿ])" + fa_norm("خاش") + r"(?![؀-ۿ])")
+                    + r"|(?<![؀-ۿ])" + fa_norm("خاش") + r"(?![ء-ۿ])")
 _SE_EN = re.compile(r"\b(sistan|zahedan|saravan|iranshahr|khash|rask|mirjaveh|nikshahr|chabahar|zabol"
                     r"|jaish al-?(adl|zolm)|south-?east(ern)? iran|iran'?s? (south-?east|(sistan[- ]and[- ])?baluchestan"
                     r"|balochistan|baluchistan))\b", re.I)
@@ -1396,9 +1397,15 @@ DRILL_EN = re.compile(r"\b(drills?|war ?games|(military|naval|air|joint|live[- ]
 _DRILL_HURT_EN = re.compile(r"\b(killed|dead|died|wounded|injured|casualt\w+|crash\w*)\b", I)
 
 
-def score_en(title: str, summary: str):
+def score_en(title: str, summary: str, masked=False):
     # strike/struck/hit of an earthquake, a labour strike, a deal or a market: not an attack (strike_sense.py)
     t, s = crowd_revenge(calm_en(title or "")), crowd_revenge(calm_en(summary or ""))
+    # an attack on a third country ("US strikes on Cuba"): no attack of the war (third.py)
+    rest, abroad = (t, False) if masked else third.calm_en(t)
+    if not masked:
+        s = third.calm_en(s)[0]
+    if abroad:
+        return third_grade("en", rest, score_en(title, summary, True), score_en(rest, s, True), actor_strikes_en(rest))
     best, topics, flags, kinetic_in_title, title_best = 0.0, set(), set(), False, 0.0
     for rx, base, tp, fl in PATTERNS:
         if rx.search(t):
@@ -1530,6 +1537,36 @@ def _quote(t):
 def _strong_kinetic(t):
     """A completed action in the headline keeps an item kinetic even if it also says 'warns' or 'could'."""
     return {"kinetic"} if _STRONG.search(t) else set()
+
+
+THIRD_CAP = 56.0
+_THIRD_WAR = {"threat", "ultimatum", "kinetic_threat", "deploy", "evac", "pullback_me", "retaliation"}
+_THIRD_MARKET = re.compile(r"\b(?:oil|crude|brent|gold|stocks?|markets?|futures|tankers?|gas bills?)\b|" + fa_norm("قیمت|بازار|نفت|طلا|بورس"),
+                           I)
+
+
+def third_grade(lang, rest, whole, left, told):
+    """(severity, topics, flags) of a headline telling an attack on a third country (third.py), from its score as it
+    stands (`whole`) and the score of what is left without that attack (`left`, of the text `rest`). An attack of the
+    war or a threat to Iran in what is left keeps its grade; else orange at most, never raised, flagged `third`."""
+    (sev0, tp0, _), (sev, tp, flags) = whole, left
+    flags = set(flags)
+    if flags & HARD_EVENTS and third.own_event(lang, rest, told):
+        return sev, tp, flags
+    war = bool(_MAIN_THIRD_FA.search(rest) if lang == "fa" else _MAIN_THIRD_EN.search(rest))
+    if flags & _THIRD_WAR and war and not flags & (HARD_EVENTS | {"reaction", "quote", "analysis", "opinion"}):
+        return sev, tp, flags
+    flags = (flags - HARD_EVENTS - LIGHT_FLAGS - _THIRD_WAR) | {"third"}
+    if not _THIRD_MARKET.search(rest):
+        sev = max(sev, sev0)
+    return min(sev, THIRD_CAP), set(tp0) | set(tp), flags
+
+
+# a threat to one of the war's own places left in the headline ("… threat to strike Iran's Pickaxe Mountain after …")
+_MAIN_THIRD_EN = re.compile(r"\b(?:strike|attack|bomb|hit|warns?|warned|threat\w*|ultimatum)\s+(?:\w+\s+){0,3}?"
+                            r"(?:iran\w*|tehran|israel\w*|hormuz)\b", I)
+_MAIN_THIRD_FA = re.compile(fa_norm(r"(?:تهدید|هشدار|حمله|اولتیماتوم)\s*(?:\S+\s+){0,3}?(?:به|علیه)\s*(?:\S+\s+){0,1}?"
+                                    r"(?:ایران|تهران|اسرائیل)"))
 
 
 def _head(t, s, limit=170):
