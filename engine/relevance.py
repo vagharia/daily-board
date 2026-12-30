@@ -1,7 +1,7 @@
 """Decide whether an item is about the Iran / US / Israel / Persian Gulf conflict space."""
 import re
 
-from . import ship_event, sport
+from . import port_attack, ship_event, sport
 from .internet import internet
 from .lexicon import en_rx, fa_rx
 from .util import fa_norm, strip_dateline
@@ -251,7 +251,7 @@ def relevance_en(title: str, summary: str):
         or (bool(ut) and bool(mt | cs) and bool(st | ss | wt)) or score >= 10 \
         or (bool(at) and bool(ut | mt | ms | cs)) or (bool(pt) and bool(ct | mt | cs)) \
         or bool(ECON_A.search(t) and ECON_B.search(t)) or bool(GOLD.search(t))
-    if not ok and ship_event.near_port("en", t):
+    if not ok and (ship_event.near_port("en", t) or port_attack.told("en", t)):
         ok = True    # "Tanker hit by projectile off Fujairah": the port alone says where
     if ok and EN_NOISE.search(t) and not ct:
         ok = False
@@ -290,7 +290,7 @@ def relevance_fa(title: str, summary: str):
         ok = False                       # Russia, China or Europe with nothing from the Middle East
     if ok and not ct and FA_FOREIGN.search(t) and not FA_IRAN.search(t):
         ok = False                       # e.g. drone attacks in the Black Sea, riots in France
-    if not ok and ship_event.near_port("fa", t):
+    if not ok and (ship_event.near_port("fa", t) or port_attack.told("fa", t)):
         ok = True                        # «نفتکش در نزدیکی فجیره هدف پرتابه قرار گرفت»، UKMTO's name in it or not
     if ok and FA_NOISE.search(t) and not FA_HARD.search(t):
         ok = False                       # cinema, a heart attack… ("حمله" alone is no reason to keep it)
