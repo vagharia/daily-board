@@ -16,6 +16,9 @@ Read from the headline only, in its own language, with exact words; never one th
   wreck      a drone shot down before, its wreck found («کشف پهپاد سرنگون‌شده»)
   recap      a count of incidents over weeks ("… Past 250 Incidents")
   profile    "Meet the … architect": a feature about someone
+  blame      one side accused of an assassination told before ("Iran accuses Israel of assassinating scientist killed in
+             truck explosion"): an accusation, not the attack. Told with the time of the moment ("today", «امروز»,
+             «دقایقی پیش») it is still the attack; accused of a strike ("Qatar accuses Iran of attacking a tanker"): not here
 
 Such a report has no event flag, and carries `side_note`: no lamp, no line in the main-front panel, nothing in the index
 (classify.py; index.SKIP_FLAGS, lamps._NOT, flash._NOT_NOW)."""
@@ -41,7 +44,8 @@ def _fa(p):
 
 
 CAP = {"smuggled": 50.0, "market": 52.0, "verdict": 40.0, "complaint": 54.0, "protest": 40.0, "parts": 52.0, "documents": 44.0,
-       "history": 22.0, "inspect": 56.0, "weapon": 52.0, "crime": 30.0, "wreck": 56.0, "recap": 56.0, "profile": 22.0}
+       "history": 22.0, "inspect": 56.0, "weapon": 52.0, "crime": 30.0, "wreck": 56.0, "recap": 56.0, "profile": 22.0,
+       "blame": 56.0}
 
 # ------------------------------------------------------------------ words shared by several kinds
 _ATTACK_EN = r"(?:attacks?|attacking|strikes?|bombings?|bombing|aggression|shelling|killings?|war crimes?|assault)"
@@ -49,8 +53,19 @@ _ATTACK_FA = _w("حمله", "حملات", "حمله به", "تجاوز", "بمب
 _HIT_EN = re.compile(r"\b(?:hit|struck|explod\w+|explosions?|blasts?|blown up|ablaze|on fire|sank|sunk|killed|warning shots?|fired|mines?)\b", I)
 _HIT_FA = re.compile(_w("منفجر", "انفجار", "آتش", "آتش گرفت", "اصابت", "هدف قرار", "شلیک", "غرق", "مین", "کشته", "نفتکش", "نفت کش", "سوپرنفتکش"))
 
+# someone killed, of the kind that is assassinated
+_WHO_EN = r"(?:scientists?|chemists?|physicists?|engineers?|professors?|experts?|commanders?|generals?|officers?|officials?|leaders?)"
+_WHO_FA = _w("دانشمند", "دانشمندان", "شیمیدان", "شیمی دان", "فیزیکدان", "مهندس", "استاد", "استاد دانشگاه", "متخصص", "فرمانده", "فرماندهان", "سردار",
+             "مقام", "رهبر")
+# the accusation is of an attack told as it happens
+_NOW_EN = re.compile(r"\b(?:today|tonight|this (?:morning|evening|afternoon)|moments ago|minutes ago|hours? ago|just now|breaking)\b", I)
+_NOW_FA = re.compile(_w("امروز", "امشب", "صبح امروز", "دقایقی پیش", "لحظاتی پیش", "ساعتی پیش", "ساعاتی پیش", "هم اکنون", "فوری"))
+
 # ------------------------------------------------------------------ English
 _EN = [
+    ("blame", _en(r"\b(?:accus(?:es?|ed|ing)|blam(?:es?|ed|ing))\b[^.;]{0,50}\b(?:of|for|over|in)\b[^.;]{0,25}\bassassinat\w+"
+                  r"|\b(?:accus(?:es?|ed|ing)|blam(?:es?|ed|ing))\b[^.;]{0,50}\b(?:of|for|over|in)\s+(?:the\s+)?(?:killings?|murder\w*|deaths?)\b"
+                  r"[^.;]{0,40}\b" + _WHO_EN + r"\b")),
     ("smuggled", _en(r"\b(?:seiz\w+|confiscat\w+|impound\w*|detain\w*|intercept\w*)\b[^.;]*\b(?:smuggl\w+|contraband)\b"
                      r"|\b(?:smuggl\w+|contraband)\b[^.;]*\b(?:seiz\w+|confiscat\w+|impound\w*|detain\w*)\b")),
     ("market", _en(r"^\W*(?:(?:brent|wti|global|world|us|asian|european|gulf)\s+){0,2}(?:oil|crude|gold|brent|stocks?|shares|markets?|futures|fuel|gas)"
@@ -98,6 +113,11 @@ _MARKET_FA = _w("قیمت نفت", "بهای نفت", "نفت برنت", "نفت
 _MOVE_FA = _w("افزایش یافت", "افزایش پیدا کرد", "کاهش یافت", "بالا رفت", "بالا رفتند", "پایین آمد", "جهش کرد", "جهش", "جهش یافت", "صعود کرد", "سقوط کرد",
               "رشد کرد", "افت کرد", "گران شد", "ارزان شد", "رسید", "عبور کرد", "ثابت ماند", "صعودی شد", "نزولی شد", "افزایش داد", "بالا برد")
 _FA = [
+    ("blame", _fa(r"(?=.*" + _w("متهم کرد", "متهم می کند", "متهم کردند", "متهم کرده", "متهم شد", "مقصر دانست", "مقصر می داند", "مسئول دانست",
+                                "مسئول می داند", "مقصر خواند")
+                  + r"|.*" + _w("مسئول", "مقصر", "عامل") + r"[^.؛]{0,60}" + _w("دانست", "می داند", "دانستند", "خواند", "معرفی کرد")
+                  + r")(?=.*(?:" + _w("ترور") + r"|" + _w("قتل", "کشتن", "کشته شدن") + r"\s*(?:\S+\s+){0,2}?"
+                  + _WHO_FA + r"))")),
     ("smuggled", _fa(r"(?=.*" + _SEIZE_FA + r")(?=.*" + _w("قاچاق", "سوخت قاچاق", "قاچاق سوخت") + r")")),
     ("market", _fa(r"^\W*(?:\S+\s+){0,2}?" + _MARKET_FA + r"(?=.*" + _MOVE_FA + r")")),
     ("verdict", _fa(r"(?=.*" + _w("دادگاه", "دادگاهی", "دادستان", "دادستانی", "قاضی") + r")(?=.*" + _w("محکوم", "محکوم کرد", "محکوم شد", "محکوم شدند", "حبس",
@@ -146,6 +166,8 @@ def which(lang, title):
             continue
         if name == "protest" and (_VIOLENT_FA if fa else _VIOLENT_EN).search(t):
             continue                                 # a protest turned violent is an event of its own
+        if name == "blame" and (_NOW_FA if fa else _NOW_EN).search(t):
+            continue                                 # accused on the spot: the first word of the attack itself
         if name in _NO_HIT and ((_HIT_FA if fa else _HIT_EN).search(t) or re.search(r"\btankers?\b", t, I)):
             continue
         return name, CAP[name]

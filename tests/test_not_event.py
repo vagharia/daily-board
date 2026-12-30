@@ -48,6 +48,13 @@ for kind, lang, ti in (
     ("wreck", "fa", "کشف یک فروند پهپاد ساقط شده دشمن در سواحل قشم"),
     ("recap", "en", "Deadly Christmas Attacks on Shipping Push Gulf Maritime Crisis Past 250 Incidents"),
     ("profile", "en", "'The Iranians fold, Shalom never does': Meet the Jewish architect behind Trump's ballroom"),
+    ("blame", "en", "Iran accuses Israel of assassinating scientist killed in truck explosion near Tehran"),
+    ("blame", "en", "Iran blames Israel for killing chemical weapons scientist in strike earlier this month"),
+    ("blame", "en", "Tehran blames Mossad for assassination of nuclear scientist"),
+    ("blame", "fa", "ایران اسرائیل را به ترور دانشمند کشته شده در انفجار کامیون در نزدیکی تهران متهم کرد"),
+    ("blame", "fa", "تسنیم اسرائیل را مسئول کشته شدن دانشمند ایرانی دانست"),
+    ("blame", "fa", "برای ترور دانشمند ایرانی، تهران اسرائیل را مسئول این اقدام دانست"),
+    ("blame", "fa", "ایران، اسرائیل را به ترور یک دانشمند متهم می‌کند"),
 ):
     m = rep(lang, ti)
     w = not_event.which(lang, ti)
@@ -62,6 +69,10 @@ for lang, ti in (
     ("en", "Two tankers blown up while smuggling oil through Hormuz: IRGC"),
     ("fa", "سپاه: ۲ نفتکش متخلف در حال قاچاق نفت از تنگه هرمز منفجر شدند"), ("fa", "حمله موشکی اسرائیل به تهران"),
     ("fa", "اصابت پرتابه به یک نفتکش در تنگه هرمز"), ("fa", "سرنگونی یک فروند پهپاد دشمن در آسمان قشم"),
+    ("en", "Iran accuses Israel of assassinating scientist in Tehran blast today"),
+    ("en", "Qatar accuses Iran of attacking LNG tanker in Gulf"), ("en", "Kuwait accuses armed groups in Iraq of launching drone attack on Thursday"),
+    ("en", "Israel assassinates Iranian scientist in Tehran"), ("en", "Truck explosion near Tehran kills Iranian scientist"),
+    ("fa", "ایران اسرائیل را به ترور دانشمند در انفجار امروز تهران متهم کرد"), ("fa", "ترور یک دانشمند در تهران"),
     ("fa", "حمله پهپادی آمریکا به بندرعباس"), ("fa", "انفجار در بندرعباس"),
 ):
     check(not_event.which(lang, ti) is None, (not_event.which(lang, ti), ti))
