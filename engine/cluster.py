@@ -1,7 +1,7 @@
 """Group reports of the same event into one story ("cluster")."""
 import re
 
-from . import abroad_strike, city_strike, config, deploy, evac, pullback, vessel, witness
+from . import abroad_strike, city_strike, config, deploy, evac, pullback, sea_story, topic_story, vessel, witness
 from .classify import cluster_severity, grounded, tier, trump_level
 from .classify_fa import _ANY, _B, R
 from .lexicon import COUNTRIES_RX, PEOPLE, PEOPLE_RX, PLACES, match_keys
@@ -844,7 +844,8 @@ def features(m):
             "ship": vessel.mark(m), "sgen": _general(m), "dep": deploy.mark(m), "evac": evac.mark(m),
             "pull": pullback.mark(m), "dup": _dup_key(m),
             "stmt": vessel.signature(m), "when": vessel.when(m, fine=True) if _at_sea(m) else None,
-            "sid": _ship_id(m), "sarea": vessel.area(m, head=True) if _at_sea(m) else None,
+            "sid": _ship_id(m), "sarea": vessel.area(m, head=True) if _at_sea(m) or sea_story.mark(m) else None,
+            "topic": topic_story.mark(m), "sea": sea_story.mark(m), "sea2": sea_story.two_areas(m), "scount": bool(vessel.counts(m)) if _at_sea(m) else False,
             "inc": _incident_report(m), "ground": grounded(m),
             "sk": strike_key(m, chan_ok=True), "gulf": gulf_key(m, chan_ok=True, new_ok=True), "gmain": gulf_main(m),
             **_iran_feats(m), **_abroad_feats(m),
@@ -892,6 +893,11 @@ def _own_key(f):
     """(whose ship, sea area) of a report that tells both, else None."""
     sid = f.get("sid")
     return (sid["ow"], f["sarea"]) if sid and sid.get("ow") and f.get("sarea") else None
+
+
+def _one_area(f):
+    """The one sea area of a report of an incident at sea."""
+    return f["sarea"] if f.get("sarea") and not f.get("sea2") else None
 
 
 def _own_fits(a, b):
@@ -1263,6 +1269,10 @@ class Clusterer:
         self.stmts = {}                                   # story id -> [(Iranian statement about ships, when, time)]
         self.incs = {}                                    # story id -> [(when, time)] of incidents at sea told independently
         self.sids = {}                                    # story id -> [kind, flag and name of the ship a report tells of]
+        self.topics = {}                                  # story id -> [(topic_story.mark, time)]
+        self.seas = {}                                    # story id -> [(mark of an incident at sea: sea_story.mark, time)]
+        self.sareas = {}                                  # story id -> sea areas its reports of an incident name
+        self.scounts = set()                              # stories with a report counting several ships
         self.owns = {}                                    # (whose ship, sea area) -> story ids
         self.deps = {}                                    # (count, kind, destination) of a deployment -> story ids
         self.evacs = {}                                   # (who, country, how far) of an order to leave -> story ids
@@ -1297,6 +1307,14 @@ class Clusterer:
                     self.incs.setdefault(c["id"], []).append((feats[m["k"]]["when"], m["t"]))
                 if feats[m["k"]].get("sid"):
                     self.sids.setdefault(c["id"], []).append(feats[m["k"]]["sid"])
+                if feats[m["k"]].get("topic"):
+                    self.topics.setdefault(c["id"], []).append((feats[m["k"]]["topic"], m["t"]))
+                if feats[m["k"]].get("sea"):
+                    self.seas.setdefault(c["id"], []).append((feats[m["k"]]["sea"], m["t"]))
+                if _one_area(feats[m["k"]]):
+                    self.sareas.setdefault(c["id"], set()).add(feats[m["k"]]["sarea"])
+                if feats[m["k"]].get("scount"):
+                    self.scounts.add(c["id"])
                 if _own_key(feats[m["k"]]):
                     self.owns.setdefault(_own_key(feats[m["k"]]), set()).add(c["id"])
                 if feats[m["k"]].get("dep"):
@@ -1443,6 +1461,10 @@ class Clusterer:
                 continue                                   # an Iranian statement vs an incident told independently
             if self._ship_misfit(f, cid):
                 continue                                   # another kind of ship, another flag or another name
+            if self._topic_conflict(f, cid):
+                continue                                   # the decision and Iran's words on it: two stories
+            if self._sea_conflict(f, cid):
+                continue                                   # another sea, another boat, another count of sailors
             if not self._ev_fits(f, cid):
                 continue                                   # it happened at another time
             if self._gulf_conflict(f, cid):
@@ -1475,7 +1497,13 @@ class Clusterer:
                 + self._abroad_matches(item, f):
             if any(m["k"] == item["k"] for m in c["m"]):
                 return c, False
-            if not any(x is c for _, x in matches) and self._ev_fits(f, c["id"]):
+            if not any(x is c for _, x in matches) and not self._sea_conflict(f, c["id"]) and (self._ev_fits(f, c["id"]) or (
+                    score == OWN_SCORE and (self.ev.get(c["id"]) or (0, 0, EV_ANCHOR))[2] != EV_TOLD)):
+                matches.append((score, c))             # a country confirming the attack on its ship the day after
+        for score, c in self._sea_matches(item, f) + self._topic_matches(item, f):
+            if any(m["k"] == item["k"] for m in c["m"]):
+                return c, False
+            if not any(x is c for _, x in matches) and (f["topic"] or f["sea"]["k"] != "proj" or self._ev_fits(f, c["id"])):
                 matches.append((score, c))
         for score, c in self._pull_matches(item, f):
             if any(m["k"] == item["k"] for m in c["m"]):
@@ -1518,7 +1546,9 @@ class Clusterer:
                 continue                               # two strikes in one city (another kind of target)
             if self._abroad_apart(best, other) or self._land_apart(best, other):
                 continue                               # attacks on two countries, or two targets abroad
-            strike_pair = strike_pair or gulf_pair or self._iran_pair(best, other) or self._abroad_pair(best, other)
+            if self._sea_apart(best, other):
+                continue                               # two incidents at sea
+            strike_pair = strike_pair or self._sea_pair(best, other) or self._topic_pair(best, other) or gulf_pair or self._iran_pair(best, other) or self._abroad_pair(best, other)
             if (len(other["m"]) > 8 and not strike_pair) or len(best["m"]) + len(other["m"]) > 60:
                 continue
             if best.get("manual") or other.get("manual"):
@@ -1575,7 +1605,7 @@ class Clusterer:
             c = self.byid.get(cid)
             if c and len(c["m"]) < 60 and abs(item["t"] - c["u"]) <= SHIP_KEEP and not self._ship_misfit(f, cid) \
                     and not self._kind_conflict(f, cid):
-                out.append((0.55, c))
+                out.append((OWN_SCORE, c))
         return out
 
     def _gulf_matches(self, item, f):
@@ -1838,6 +1868,91 @@ class Clusterer:
         return out
 
 
+    def _topic_matches(self, item, f):
+        """The story of America weighing a return to war, or of a country's naval mission to Hormuz (topic_story.py)."""
+        x, out = f.get("topic"), []
+        if not x:
+            return out
+        for cid, marks in self.topics.items():
+            c = self.byid.get(cid)
+            ts = [t for y, t in marks if y == x]
+            if c and len(c["m"]) < 60 and ts and 2 * len(ts) >= len(c["m"]) and topic_story.in_time(x, item["t"], min(ts), max(ts)) \
+                    and not (f["chan"] and all(channel(m) for m in c["m"])):
+                out.append((0.55, c))
+        return out
+
+    def _topic_conflict(self, f, cid):
+        x, ys = f.get("topic"), [y for y, _ in self.topics.get(cid, ())]
+        return bool(x and ys) and x not in ys and any(y[0] == x[0] for y in ys)
+
+    def _topic_pair(self, a, b):
+        xa, xb = ([y for y, _ in self.topics.get(c["id"], ())] for c in (a, b))
+        return bool(set(xa) & set(xb)) and 2 * len(xa) >= len(a["m"]) and 2 * len(xb) >= len(b["m"])
+
+    def _sea_conflict(self, f, cid):
+        """At sea: the report and the story tell of different incidents: another sea area, an unmanned boat of the other
+        side, another country's sailors, a crew safe and a crew hurt, "two tankers" and one country's own ship."""
+        a, st = _one_area(f), self.sareas.get(cid)
+        x = f.get("sea")
+        same = [y for y, _ in self.seas.get(cid, ()) if x and y["k"] == x["k"]]
+        crew = x and x["k"] == "crew" and any(sea_story.fits(x, y) for y in same)      # "near UAE", "in Hormuz": one death
+        if a and st and not crew and not any(vessel.area_fits(a, y) for y in st):
+            return True
+        if same and not any(sea_story.fits(x, y) for y in same):
+            return True
+        other = [y for y, _ in self.seas.get(cid, ()) if x and {x["k"], y["k"]} == {"crew", "proj"}]
+        if other and not same and not any(x.get("state") == y.get("state") == "dead" for y in other):
+            return True                              # a sailor's death never joins a tanker hit with no one killed
+        if x and x.get("state"):
+            told = {y.get("state") for y, _ in self.seas.get(cid, ())} - {None}
+            if told and x["state"] not in told and not (x["k"] == "crew" and any(sea_story.fits(x, y) for y in same)):
+                return True                          # the crew safe there, hurt or killed here: another attack
+        owned = f.get("sid") and f["sid"].get("ow")
+        if (f.get("scount") and cid not in self.scounts and any(s.get("ow") for s in self.sids.get(cid, ()))) or (
+                owned and cid in self.scounts and not any(s.get("ow") for s in self.sids.get(cid, ()))):
+            return True
+        return False
+
+    def _sea_matches(self, item, f):
+        """The story of the same incident at sea told in other words (sea_story.py). A channel's post joins only a story
+        with a news report, never another channel's."""
+        x, out = f.get("sea"), []
+        if not x:
+            return out
+        for cid, marks in self.seas.items():
+            c = self.byid.get(cid)
+            if not c or len(c["m"]) >= 60:
+                continue
+            ts = [t for y, t in marks if y["k"] == x["k"]]
+            if not ts or not sea_story.in_time(x, item["t"], min(ts), max(ts)) or not any(sea_story.fits(x, y) for y, _ in marks):
+                continue
+            if f["chan"] and all(channel(m) for m in c["m"]) or self._sea_conflict(f, cid) or self._ship_misfit(f, cid) \
+                    or self._ship_conflict(f["ship"], cid):
+                continue
+            if x["k"] not in ("usv", "crew") and self._kind_conflict(f, cid):      # one sailor's death: whoever tells it
+                continue
+            out.append((0.6 if x["k"] != "proj" else 0.5, c))
+        if x["k"] == "proj" and len(out) > 1:                # one ship, one story: the one told last
+            out = [max(out, key=lambda o: (o[1]["u"], len(o[1]["m"])))]
+        return out
+
+    def _sea_pair(self, a, b):
+        """Two stories of one incident at sea (sea_story.fits, in time)."""
+        return any(sea_story.fits(x, y) and sea_story.in_time(x, tx, ty, ty)
+                   for x, tx in self.seas.get(a["id"], ()) for y, ty in self.seas.get(b["id"], ()) if x["k"] != "proj")
+
+    def _sea_apart(self, a, b):
+        """Two stories a report fits that are two incidents at sea all the same."""
+        sa, sb = self.sareas.get(a["id"]), self.sareas.get(b["id"])
+        if sa and sb and not any(vessel.area_fits(x, y) for x in sa for y in sb):
+            return True
+        ma, mb = self.seas.get(a["id"], ()), self.seas.get(b["id"], ())
+        ta, tb = ({y.get("state") for y, _ in x} - {None} for x in (ma, mb))
+        if ta and tb and not ta & tb and not self._sea_pair(a, b):
+            return True                              # the crew safe there, hurt here
+        return any(k in {y["k"] for y, _ in mb} and not any(sea_story.fits(x, y) for x, _ in ma for y, _ in mb if x["k"] == k)
+                   for k in {x["k"] for x, _ in ma})
+
     def _pull_matches(self, item, f):
         """The story of the same forces taken out of the same place (pullback.mark: whose, the country, the base, the
         round), whatever verb its reports use ("evacuated", "pulls", "moves … from", «فرار», «خارج کرد»), for PULL_KEEP
@@ -1907,6 +2022,7 @@ class Clusterer:
         return out
 
 
+OWN_SCORE = 0.551         # one country's ship hit in one sea area (_own_matches): marked by this score
 SHIP_OWNER = 12 * 3600     # reports of one country's ship of one kind in one sea area this close are one incident
 STMT_KEEP = 12 * 3600      # reports of the same Iranian statement join its story this long after its latest report
 EVAC_KEEP = 7 * 86400      # reports of the same order to leave a country join its story this long after its latest report

@@ -40,7 +40,7 @@ SECONDARY_CAP = 64.0          # an orange story, below the main front's orange o
 MINOR_CAP = 40.0              # a side front's everyday report: a yellow story
 
 # ------------------------------------------------------------------ English
-_EN_FRONT = re.compile(r"\b(houthis?|ansar ?allah|yemen\w*|sanaa|sana'a|saada|sa'ada|hodeidah|hudaydah|aden|lahij|lahj"
+_EN_FRONT = re.compile(r"\b(houthis?|ansar ?allah|yemen\w*|sanaa|sana'a|saada|sa'ada|hodeidah|hudaydah|ras isa|aden|lahij|lahj"
                        r"|taiz|ta'iz|marib|ma'rib|shabwa|hadramout|hadramawt|mukalla|abyan"
                        r"|bab[- ]el[- ]mandeb|bab al[- ]mandab|saree|sarea)\b", _I)
 # Saudi Arabia's side telling of what it intercepted, with no Houthi named
@@ -86,7 +86,7 @@ _EN_REVIEW = re.compile(r"\b(oil (prices?|hits|jumps|rises|falls|climbs|little c
 
 # ------------------------------------------------------------------ Persian (matched on normalised text)
 _FA_FRONT = re.compile(_w("حوثی|انصارالله|یمن", "ی|ها|های") + "|" + _w("صنعا|صعده|الحدیده|حدیده|عدن|لحج|تعز|مأرب|مارب|شبوه"
-                                                                          "|حضرموت|مکلا|ابین|باب المندب|یحیی سریع"))
+                                                                          "|حضرموت|مکلا|ابین|باب المندب|یحیی سریع|راس عیسی|صلیف"))
 _FA_FRONT2 = re.compile(fa_norm("ائتلاف سعودی|ائتلاف عربی|ائتلاف متجاوز|سخنگوی ائتلاف"
                                 "|(رهگیری|سرنگون|ساقط)[^.؛]{0,60}(عربستان|سعودی|ریاض|جده|مکه|مدینه|جیزان|جازان|نجران|ابها|دمام)"))
 _FA_OTHER = re.compile(fa_norm("اسرائیل|اسراییل|صهیونیست|تل آویو|ایلات|حیفا|فلسطین اشغالی|سرزمین های اشغالی|سرزمینهای اشغالی|اراضی اشغالی|دیمونا|ایران|تهران|جمهوری اسلامی|آمریکا|امریکا"

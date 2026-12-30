@@ -88,6 +88,7 @@ REFS = {
     "port sudan": (["port sudan"], ["بندر سودان", "پورت سودان"], "redsea"),
     "jeddah": (["jeddah", "jiddah"], ["جده"], "redsea"),
     "yanbu": (["yanbu"], ["ینبع"], "redsea"),
+    "jazan": (["jazan", "jizan"], ["جازان", "جیزان"], "redsea"),
     "eilat": (["eilat"], ["ایلات"], "redsea"),
     "aqaba": (["aqaba"], ["عقبه"], "redsea"),
 }
@@ -116,8 +117,8 @@ AREAS = {
              "|ام القصر|بندر لنگه|" + _OFF_FA + "(?:قطر|بحرین|کویت|عربستان|امارات|ابوظبی|دبی|دوبی|شارجه|عراق|بوشهر)"),
     "arabian": (r"\b(arabian sea|salalah|duqm|socotra|masirah|ras al[- ]?hadd)\b", "دریای عرب|دریای عربی|صلاله|دقم|سقطری|مصیره|راس الحد"),
     "redsea": (r"\b(red sea|gulf of aden|bab[- ]?(?:al|el)[- ]?mandab|bab[- ]?(?:al|el)[- ]?mandeb|hodeidah|aden|mokha"
-               r"|salif|ras isa|kamaran|port sudan|yanbu|eilat|mukalla)\b|" + _OFF_EN + r"(?:yemen|eritrea|djibouti)\b",
-               "دریای سرخ|بحر احمر|خلیج عدن|باب المندب|حدیده|عدن|صلیف|راس عیسی|ینبع|ایلات|" + _OFF_FA + "(?:یمن|اریتره|جیبوتی)"),
+               r"|salif|ras isa|kamaran|port sudan|yanbu|eilat|mukalla|jazan|jizan)\b|" + _OFF_EN + r"(?:yemen|eritrea|djibouti)\b",
+               "دریای سرخ|بحر احمر|خلیج عدن|باب المندب|حدیده|عدن|صلیف|راس عیسی|ینبع|ایلات|جازان|جیزان|" + _OFF_FA + "(?:یمن|اریتره|جیبوتی)"),
 }
 _AREA_EN = [(k, re.compile(v[0], re.I)) for k, v in AREAS.items()]
 _AREA_FA = [(k, re.compile(r"(?<![ء-ۿ])(?:" + fa_norm(v[1]) + ")")) for k, v in AREAS.items()]
@@ -294,9 +295,18 @@ _OWN_SAY_FA = [(k, re.compile(r"(?<![ء-ۿ])(?:" + "|".join(fa_norm(x) for x in 
                for k, v in OWNERS.items()]
 
 
+# a country's shipping company telling of its ship, or the country admitting an attack on "a ship"
+_FIRM = [("qatar", re.compile(r"\bnakilat\b|\bqatar(?:i|['’]s)? (?:gas )?(?:transport|shipping|gas|energy)(?: transport)? (?:company|co\b|firm)", re.I),
+          re.compile(r"(?<![ء-ۿ])(?:" + fa_norm("ناقلات") + r"(?![ء-ۿ])|" + fa_norm("شرکت قطری") + "|" + fa_norm("اعتراف قطر به") + ")")),
+         ("saudi", re.compile(r"\bbahri\b", re.I), None), ("uae", re.compile(r"\badnoc\b", re.I), None)]
+
+
 def owner(m):
     """The country whose ship it is (owner or operator), if the report's headline says so; else None."""
     en, fa = _head(m)
+    for k, re_, rf in _FIRM:
+        if (re_.search(en) and SHIP_EN.search(en)) or (fa and rf and rf.search(fa) and SHIP_FA.search(fa)):
+            return k
     for k, rx in _OWNER_EN:
         if rx.search(en):
             return k
@@ -925,6 +935,12 @@ _IR_WORDS_EN = re.compile(r"\b(offending|violating|unauthori[sz]ed route|illegal
                           r"|unsafe area|ignor\w+ (?:radio )?warnings?)\b", re.I)
 _IR_OUTLETS = {"irna", "fars", "isna", "mehr", "iribnews", "nournews", "defapress", "tasnim", "presstv", "khabaronline",
                "entekhab"}
+# "an unknown projectile hit a tanker": UKMTO's words; the Iranian forces speak of mines, fires and explosions
+_PROJECTILE_EN = re.compile(r"\bprojectiles?\b", re.I)
+_PROJECTILE_FA = re.compile(fa_norm("پرتابه|شی ناشناس|اجسام ناشناس|شیء ناشناس"))
+# an attack "on" a tanker, a ship in another country's waters: news the Iranian outlets pass on
+_PASSED_ON_FA = re.compile(fa_norm("حمله به") + r"\s*(?:" + fa_norm("یک") + r"\s*)?(?:" + fa_norm("نفتکش|نفت کش|کشتی|شناور") + r")|"
+                           + fa_norm("(?:آب های|آبهای|سواحل|ساحل)") + r"\s*" + fa_norm("(?:عراق|عربستان|امارات|کویت|قطر|بحرین|یمن)"))
 _RELAYS = re.compile(r"\bukmto\b|\bu\.?k\.? maritime|\bbritish\b|\bunited kingdom\b|\bvanguard\b|\bambrey\b", re.I)
 _RELAYS_FA = re.compile(fa_norm("بریتانیا|انگلیس|ukmto|عملیات تجارت دریایی|سنتکام"))
 
@@ -943,6 +959,10 @@ def statement(m):
     if iran_claim(m) or _IR_WORDS_EN.search(ten) or (fa and _IR_WORDS_FA.search(tfa)):
         return True
     sid = (m.get("s") or "").split(":")[0]
+    if _PROJECTILE_EN.search(en) or (fa and _PROJECTILE_FA.search(fa)) or owner(m) not in (None, "iran"):
+        return False                                    # UKMTO's words, or another country's ship: news it passes on
+    if fa and _PASSED_ON_FA.search(fa):
+        return False
     if sid in _IR_OUTLETS and not (_RELAYS.search(ten) or (tfa and _RELAYS_FA.search(tfa))) \
             and not _FOREIGN_SAYS_EN.search(en) and not (fa and _FOREIGN_SAYS_FA.search(fa)):
         return True
@@ -999,9 +1019,13 @@ def signature(m):
             "stop": bool(_STOP.search(en) or (fa and _STOP_FA.search(fa))),
             "smug": bool((_SMUGGLE_EN.search(en) or (fa and _SMUGGLE_FA.search(fa)))
                          and not (_HIT_EN.search(en) or (fa and _HIT_FA.search(fa)))),
+            "one": bool(_ONE_EN.search(en) or (fa and _ONE_FA.search(fa))) and not plural(m) and not counts(m),
             "ano": another(m) or bool(_MORE_EN.search(en) or (fa and _MORE_FA.search(fa))), "area": area(m, head=True)}
 
 
+# "an offending tanker", «یک نفتکش متخلف»: one ship, never the statement of "four tankers since last night"
+_ONE_EN = re.compile(r"\b(?:an?|one)\s+(?:[\w'’‘-]+\s+){0,3}?(?:super ?)?(?:tanker|vessel|ship)\b", re.I)
+_ONE_FA = re.compile(r"(?<![ء-ۿ])" + fa_norm("یک") + r"\s*(?:" + fa_norm("فروند") + r"\s*)?" + fa_norm("(?:نفتکش|نفت کش|کشتی|شناور|ابرنفتکش)"))
 _MORE_EN = re.compile(r"\b(?:more|other|new|additional|further)\s+(?:\w+\s+)?(?:tankers?|ships?|vessels?)\b", re.I)
 _MORE_FA = re.compile(fa_norm("(?:نفتکش|نفت کش|تانکر|کشتی|شناور)(?: های| ها)?(?: \\S+)? (?:دیگر|جدید|تازه)|افزایش (?:تعداد|شمار)"))
 
@@ -1044,6 +1068,8 @@ def other_statement(a, b):
     if not kinds_fit(frozenset(a.get("kd") or ()), frozenset(b.get("kd") or ())):
         return True
     if a.get("ord") and b.get("ord") and a["ord"] != b["ord"]:
+        return True
+    if (a.get("one") and b["nums"]) or (b.get("one") and a["nums"]):
         return True
     if not _who_fits(a, b):
         return bool(a.get("ano") or b.get("ano"))

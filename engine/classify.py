@@ -17,7 +17,7 @@ from .internet import internet, severity as net_severity
 from .attack_verb import actor_strikes_en
 from .mishap import air_nature, border_only, mishap
 from .strike_sense import calm_en
-from . import ship_event, third
+from . import ship_event, third, topic_story
 from .lexicon import COUNTRIES_RX, PEOPLE_RX, PLACES_RX, TOPICS_RX, match_keys
 from .util import fa_norm, first_sentences, strip_byline, strip_dateline, to_latin_digits
 
@@ -1880,6 +1880,11 @@ def classify(item):
         # "Trump keeps Iran strikes on the table": a threat, not a strike
         flags = (set(flags) - HARD_EVENTS) | {"threat", "speculative"}
         sev = min(sev, TABLE_CAP)
+    if topic_story.renew(lang, fa_t or en_t) and not set(flags) & (HARD_EVENTS | {"past", "denial", "opinion", "reaction"}):
+        # America weighing a return to war on Iran, in any wording ("Trump weighs fresh military action against Iran:
+        # Axios"): an orange plan, never an event (topic_story.py)
+        flags = (set(flags) - {"analysis"}) | {"speculative", "threat"}
+        sev = max(sev, topic_story.RENEW_SEV)
     anchored = _anchor(lang, fa_t or en_t, fa_s or en_s)
     if not anchored and _far(lang, fa_t or en_t, fa_s or en_s):
         # China and India in the Himalayas, China and America over Cuba: nothing of the Middle East or of Iran's war
