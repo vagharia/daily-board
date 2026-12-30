@@ -479,6 +479,7 @@ _GULF_EN = {
     "east": r"eastern (?:province|region)|east(?:ern)? (?:of )?saudi(?: arabia)?|dammam|dhahran|khobar|ras tanura"
             r"|abqaiq|jubail|qatif|al-?ahsa|hofuf",
     "dubai": r"dubai", "abu_dhabi": r"abu dhabi|al dhafra|emirati capital|uae'?s? capital", "fujairah": r"fujairah",
+    "khor_fakkan": r"khor ?fakkan", "kalba": r"kalba", "dibba": r"dibba", "khasab": r"khasab|musandam",
     "sharjah": r"sharjah|ras al[- ]khaimah", "qatar": r"doha|qatar|al udeid|ras laffan", "bahrain": r"bahrain|manama",
     "kuwait": r"kuwait", "muscat": r"muscat|duqm|salalah|sohar",
     # the Arab Middle East beyond the Gulf (item 2 of the Gulf rule: later reports of one attack): Jordan and Iraq.
@@ -490,15 +491,20 @@ _GULF_FA = {
     "riyadh": "ریاض|پایتخت عربستان|پایتخت سعودی", "najran": "نجران", "jizan": "جیزان|جازان", "abha": "ابها|خمیس مشیط",
     "jeddah": "جده", "mecca": "مکه", "medina": "مدینه", "taif": "طائف", "yanbu": "ینبع|رابغ",
     "east": "شرق عربستان|استان شرقی|منطقه شرقی|دمام|ظهران|الخبر|راس تنوره|رأس تنوره|ابقیق|جبیل|قطیف|الاحسا",
-    "dubai": "دبی", "abu_dhabi": "ابوظبی|ابوظبى|الظفره", "fujairah": "فجیره", "sharjah": "شارجه|راس الخیمه",
+    "dubai": "دبی", "abu_dhabi": "ابوظبی|ابوظبى|الظفره", "fujairah": "فجیره", "khor_fakkan": "خورفکان|خور فکان",
+    "kalba": "کلبا", "dibba": "دبا", "khasab": "خصب|مسندم", "sharjah": "شارجه|راس الخیمه",
     "qatar": "قطر|قطری|دوحه|العدید|راس لفان", "bahrain": "بحرین|منامه", "kuwait": "کویت", "muscat": "مسقط|دقم|صلاله|صحار",
     "amman": "پایتخت اردن|عقبه|زرقاء|اربد", "baghdad": "بغداد", "erbil": "اربیل", "basra": "بصره", "kirkuk": "کرکوک",
     "mosul": "موصل", "sulaymaniyah": "سلیمانیه", "duhok": "دهوک", "najaf": "نجف", "karbala": "کربلا"}
 _GULF_CTRY = {"riyadh": "sa", "najran": "sa", "jizan": "sa", "abha": "sa", "jeddah": "sa", "mecca": "sa", "medina": "sa",
               "taif": "sa", "yanbu": "sa", "east": "sa", "dubai": "ae", "abu_dhabi": "ae", "fujairah": "ae",
+              "khor_fakkan": "ae", "kalba": "ae", "dibba": "ae", "khasab": "om",
               "sharjah": "ae", "qatar": "qa", "bahrain": "bh", "kuwait": "kw", "muscat": "om", "amman": "jo",
               "baghdad": "iq", "erbil": "iq", "basra": "iq", "kirkuk": "iq", "mosul": "iq", "sulaymaniyah": "iq",
               "duhok": "iq", "najaf": "iq", "karbala": "iq"}
+_SHORE = frozenset({"khor_fakkan", "kalba", "dibba", "khasab"})      # small ports, named mostly for the ships near them
+_SHIP_THERE_EN = re.compile(r"\b(?:tankers?|vessels?|ships?|\w*carriers?|freighters?|bulkers?|dhows?|tug ?boats?|boats?|vlccs?|ukmto)\b", _I)
+_SHIP_THERE_FA = re.compile(fa_norm("نفتکش|نفت کش|کشتی|شناور|لنج|یدک کش|قایق|خودروبر|گازبر"))
 ARAB = frozenset(_GULF_CTRY.values())        # the Arab countries of the Middle East these rules cover
 _GULF_EN_RX = {k: re.compile(r"\b(?:" + v + r")\b", _I) for k, v in _GULF_EN.items()}
 _GULF_FA_RX = {k: re.compile(_w(v)) for k, v in _GULF_FA.items()}
@@ -658,6 +664,8 @@ def _gulf_places(t, fa):
     for k in targets & _ROUTES.keys():                        # a long pipeline: its country; a city of its route
         land.add(_ROUTES[k][0])                               # named with it is a place along it
         cities -= _ROUTES[k][1] - _target_cities(targets)
+    if cities & _SHORE and (_SHIP_THERE_FA if fa else _SHIP_THERE_EN).search(t):
+        cities -= _SHORE                 # a tanker hit off Khasab: an incident at sea (sea_story.py), not on the town
     return cities, land | {_GULF_CTRY[c] for c in cities}
 
 
