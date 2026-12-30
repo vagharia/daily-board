@@ -894,6 +894,11 @@ def _own_key(f):
     return (sid["ow"], f["sarea"]) if sid and sid.get("ow") and f.get("sarea") else None
 
 
+def _own_fits(a, b):
+    """Two _own_key()s of one country's ship in one sea area."""
+    return bool(a and b) and a[0] == b[0] and vessel.area_fits(a[1], b[1])
+
+
 def _general(m):
     """A report about one ship in a sea area that gives no place, and is not an Iranian statement."""
     return None if vessel.statement(m) else vessel.general(m)
@@ -1037,7 +1042,7 @@ def same_story(a, b, dt=0, rare=frozenset()):
         if vessel.same_ship(a["sid"], b["sid"]):
             return 0.6
         if a["sid"].get("ow") and a["sid"]["ow"] == b["sid"].get("ow") and a["sid"]["kd"] and b["sid"]["kd"] \
-                and a.get("sarea") and a["sarea"] == b.get("sarea") and dt <= SHIP_OWNER:
+                and a.get("sarea") and b.get("sarea") and vessel.area_fits(a["sarea"], b["sarea"]) and dt <= SHIP_OWNER:
             return 0.5                              # "Qatari LNG tanker" and "Qatar's LNG carrier" in the Gulf the same day
     if a.get("stmt") and b.get("stmt"):             # an Iranian statement about ships (vessel.py)
         if vessel.same_statement(a["stmt"], b["stmt"]):
@@ -1502,7 +1507,7 @@ class Clusterer:
             strike_pair = any(same_strike(x, y) and (not (x["chan"] or y["chan"])
                                                      or abs(to.get(kx, 0) - tb.get(ky, 0)) <= CHAN_KEEP)
                               for kx, x in fo.items() for ky, y in fb.items()) or bool(
-                {_own_key(x) for x in fo.values()} & {_own_key(y) for y in fb.values()} - {None})
+                any(_own_fits(x, y) for x in {_own_key(x) for x in fo.values()} for y in {_own_key(y) for y in fb.values()}))
             gulf_pair = self._gulf_pair(best, other)
             if gulf_pair is False:
                 continue                               # sirens and an attack on the Gulf front: kept apart
@@ -1565,7 +1570,8 @@ class Clusterer:
         """The story of one country's ship hit in one sea area ("Qatari LNG carrier struck in the Gulf", «قطر حمله به
         کشتی خود در خلیج فارس را تأیید کرد»), for a day after its latest report, if its kind of ship fits."""
         out = []
-        for cid in self.owns.get(_own_key(f), ()) if _own_key(f) else ():
+        k = _own_key(f)
+        for cid in sorted(set().union(*(v for o, v in self.owns.items() if _own_fits(k, o)))) if k else ():
             c = self.byid.get(cid)
             if c and len(c["m"]) < 60 and abs(item["t"] - c["u"]) <= SHIP_KEEP and not self._ship_misfit(f, cid) \
                     and not self._kind_conflict(f, cid):
@@ -1823,7 +1829,7 @@ class Clusterer:
             for cid, marks in self.ships.items():
                 c = self.byid.get(cid)
                 first, latest = min(t for _, t in marks), max(t for _, t in marks)
-                if c and len(c["m"]) < 60 and marks[0][0]["area"] == f["sgen"] and 0 <= item["t"] - first <= SHIP_KEEP \
+                if c and len(c["m"]) < 60 and vessel.area_fits(marks[0][0]["area"], f["sgen"]) and 0 <= item["t"] - first <= SHIP_KEEP \
                         and item["t"] - latest <= SHIP_FRESH and not self._kind_conflict(f, cid) \
                         and not self._ship_misfit(f, cid):
                     cands.append((c, marks))

@@ -12,10 +12,12 @@ import re
 from .util import fa_norm, to_latin_digits
 
 # reference points UKMTO and others measure from: key -> (English forms, Persian forms, sea area). Sea areas:
-# "hormuz" (the strait, its islands and the Gulf of Oman), "gulf" (the Persian Gulf inside the strait), "arabian"
-# (the Arabian Sea), "redsea" (the Red Sea, Bab al-Mandab and the Gulf of Aden).
+# "hormuz" (the strait, its islands and its shores: Bandar Abbas, Musandam), "oman" (the Gulf of Oman, outside the
+# strait: Fujairah, Khor Fakkan, Sohar, Jask, Chabahar), "gulf" (the Persian Gulf inside the strait), "arabian" (the
+# Arabian Sea), "redsea" (the Red Sea, Bab al-Mandab and the Gulf of Aden). "Off Oman" alone may be either side of
+# the strait (Musandam is Oman's): "off_oman" fits "hormuz" and "oman" both (area_fits).
 REFS = {
-    # the Strait of Hormuz and the Gulf of Oman
+    # the Strait of Hormuz
     "khasab": (["khasab"], ["خصب"], "hormuz"),
     "musandam": (["musandam"], ["مسندم"], "hormuz"),
     "kumzar": (["kumzar"], ["کمزار"], "hormuz"),
@@ -26,16 +28,16 @@ REFS = {
     "hengam": (["hengam"], ["هنگام"], "hormuz"),
     "abu musa": (["abu musa"], ["ابوموسی", "ابو موسی"], "hormuz"),
     "tunb": (["(?:greater |lesser )?tunbs?"], ["تنب بزرگ", "تنب کوچک", "تنب"], "hormuz"),
-    "jask": (["jask"], ["جاسک"], "hormuz"),
-    "chabahar": (["chabahar"], ["چابهار"], "hormuz"),
-    "fujairah": (["fujairah"], ["فجیره"], "hormuz"),
-    "khor fakkan": (["khor ?fakkan"], ["خورفکان", "خور فکان"], "hormuz"),
-    "kalba": (["kalba"], ["کلبا"], "hormuz"),
-    "dibba": (["dibba", "daba"], ["دبا"], "hormuz"),
+    "jask": (["jask"], ["جاسک"], "oman"),
+    "chabahar": (["chabahar"], ["چابهار"], "oman"),
+    "fujairah": (["fujairah"], ["فجیره"], "oman"),
+    "khor fakkan": (["khor ?fakkan"], ["خورفکان", "خور فکان"], "oman"),
+    "kalba": (["kalba"], ["کلبا"], "oman"),
+    "dibba": (["dibba", "daba"], ["دبا"], "oman"),
     "ras al khaimah": (["ras al[- ]?khaimah"], ["راس الخیمه", "رأس الخیمه"], "hormuz"),
     "limah": (["limah"], ["لیمه"], "hormuz"),
-    "sohar": (["sohar"], ["صحار"], "hormuz"),
-    "muscat": (["muscat"], ["مسقط"], "hormuz"),
+    "sohar": (["sohar"], ["صحار"], "oman"),
+    "muscat": (["muscat"], ["مسقط"], "oman"),
     # the Persian Gulf
     "bandar lengeh": (["bandar lengeh", "lengeh"], ["بندر لنگه", "لنگه"], "gulf"),
     "kish": (["kish"], ["کیش"], "gulf"),
@@ -101,10 +103,11 @@ _REF_FA = [(k, re.compile(r"[«\"“]?\s*(?:" + "|".join(re.escape(fa_norm(x)).r
 _OFF_EN = r"\b(?:off|near|by|north of|south of|east of|west of|north-?east of|north-?west of|south-?east of|south-?west of)\s+(?:the\s+)?(?:coast\s+of\s+)?"
 _OFF_FA = "(?:آب های|آبهای|سواحل|ساحل|نزدیکی|نزدیک|مقابل|شمال|جنوب|شرق|غرب|شمال شرق|شمال غرب|جنوب شرق|جنوب غرب|حوالی)\\s*"
 AREAS = {
-    "hormuz": (r"\b(hormuz|hormoz|khasab|musandam|gulf of oman|fujairah|khor ?fakkan|jask|bandar abbas|qeshm|larak"
-               r"|ras al[- ]?khaimah|sohar|abu musa|tunbs?|chabahar)\b|" + _OFF_EN + r"oman\b|\b(oman'?s coast|omani waters)\b",
-               "هرمز|خصب|مسندم|دریای عمان|فجیره|خورفکان|جاسک|بندرعباس|بندر عباس|قشم|لارک|راس الخیمه|صحار|ابوموسی|ابو موسی"
-               "|تنب|چابهار|" + _OFF_FA + "عمان"),
+    "hormuz": (r"\b(hormuz|hormoz|khasab|musandam|bandar abbas|qeshm|larak|ras al[- ]?khaimah|abu musa|tunbs?)\b",
+               "هرمز|خصب|مسندم|بندرعباس|بندر عباس|قشم|لارک|راس الخیمه|ابوموسی|ابو موسی|تنب بزرگ|تنب کوچک|جزایر تنب|جزیره تنب"),
+    "oman": (r"\b(gulf of oman|oman sea|sea of oman|fujairah|khor ?fakkan|kalba|jask|sohar|muscat|chabahar)\b",
+             "دریای عمان|خلیج عمان|فجیره|خورفکان|خور فکان|جاسک|صحار|مسقط|چابهار"),
+    "off_oman": (_OFF_EN + r"oman\b|\b(oman[’']?s? coast|omani (?:waters|coast))\b", _OFF_FA + "عمان"),
     "gulf": (r"\b(persian gulf|arabian gulf|ras laffan|ras tanura|jubail|bushehr|kharg|assaluyeh|asaluyeh|kish island"
              r"|lavan|sirri|jebel ali|ruwais|das island|madinat (?:a[shl]{1,2}[- ]?)?shamal|umm qasr|khafji|bandar lengeh)\b|"
              + _OFF_EN + r"(?:qatar|bahrain|kuwait|saudi arabia|the uae|uae|emirates|abu dhabi|dubai|sharjah|iraq)\b"
@@ -117,7 +120,7 @@ AREAS = {
                "دریای سرخ|بحر احمر|خلیج عدن|باب المندب|حدیده|عدن|صلیف|راس عیسی|ینبع|ایلات|" + _OFF_FA + "(?:یمن|اریتره|جیبوتی)"),
 }
 _AREA_EN = [(k, re.compile(v[0], re.I)) for k, v in AREAS.items()]
-_AREA_FA = [(k, re.compile(fa_norm(v[1]))) for k, v in AREAS.items()]
+_AREA_FA = [(k, re.compile(r"(?<![ء-ۿ])(?:" + fa_norm(v[1]) + ")")) for k, v in AREAS.items()]
 
 _DIR = {"north": "n", "south": "s", "east": "e", "west": "w", "northeast": "ne", "northwest": "nw",
         "southeast": "se", "southwest": "sw", "n": "n", "s": "s", "e": "e", "w": "w", "ne": "ne", "nw": "nw",
@@ -474,15 +477,20 @@ def area(m, head=False):
     """The sea area a report names: "hormuz", "gulf", "arabian", "redsea", or None. "The Gulf" alone is the Persian
     Gulf only beside a Gulf state's name ("Qatari gas tanker struck in Gulf"); otherwise it may be the strait."""
     en, fa = _head(m) if head else _texts(m)
-    for k, rx in _AREA_EN:
-        if rx.search(en):
-            return k
-    for k, rx in _AREA_FA:
-        if fa and rx.search(fa):
-            return k
+    for rxs, txt in ((_AREA_EN, en), (_AREA_FA, fa)):
+        found = [k for k, rx in rxs if txt and rx.search(txt)]
+        if "hormuz" in found and "oman" in found:
+            return "off_oman"               # "in the Gulf of Oman near the Strait of Hormuz": either side of it
+        if found:
+            return found[0]
     if _GULF_EN.search(en) and _GULF_STATE_EN.search(en):
         return "gulf"
     return None
+
+
+def area_fits(a, b):
+    """Two sea areas (area()) can be one: the same, or "off Oman" beside the strait or the Gulf of Oman."""
+    return a == b or ("off_oman" in (a, b) and {a, b} <= {"off_oman", "hormuz", "oman"})
 
 
 def _head(m):
@@ -508,7 +516,15 @@ def iran_claim(m):
     en, fa = _head(m)
     if _MINE_EN.search(en) or (fa and _MINE_FA.search(fa)):
         return True
-    return bool(_IRAN_SAYS_EN.search(en) or (fa and _IRAN_SAYS_FA.search(fa)))
+    for rx, other, txt in ((_IRAN_SAYS_EN, _FOREIGN_SAYS_EN, en), (_IRAN_SAYS_FA, _FOREIGN_SAYS_FA, fa)):
+        x = txt and rx.search(txt)
+        if not x:
+            continue
+        y = other.search(txt)
+        # «آمریکا از انهدام پهپاد دریایی ایران خبر داد»: America is the one speaking, not Iran
+        if not (y and y.start() < x.start() and y.end() >= x.end()):
+            return True
+    return False
 
 
 def general(m):
@@ -944,6 +960,14 @@ _FOREIGN_SAYS_EN = re.compile(r"\b(?:qatar\w*|saudi\w*|emirati|uae|oman\w*|kuwai
                               r"\b[^.:;]{0,40}\b(?:confirm\w*|says?|said|announc\w+|reports?)\b", re.I)
 
 
+# border guards catching fuel or goods smuggled by sea: no statement of the war, and never one with it (the IRGC's "two
+# tankers blown up while smuggling oil" is the war's)
+_HIT_EN = re.compile(r"\b(?:attack\w*|struck|hit|explo\w+|blown up|blast\w*|ablaze|fire|mines?|targeted)\b", re.I)
+_HIT_FA = re.compile(fa_norm("حمله|اصابت|انفجار|منفجر|آتش|هدف قرار") + r"|(?<![ء-ۿ])" + fa_norm("مین") + r"(?![ء-ۿ])")
+_SMUGGLE_EN = re.compile(r"\bsmuggl\w*|\bcontraband\b", re.I)
+_SMUGGLE_FA = re.compile(r"(?<![ء-ۿ])" + fa_norm("قاچاق"))
+
+
 _WHO_IRGC = re.compile(r"\b(irgc|revolutionary guards?|guards navy)\b", re.I)
 _WHO_IRGC_FA = re.compile(fa_norm("سپاه"))
 _WHO_ARMY = re.compile(r"\b(army|artesh)\b|\bnavy of the army\b|\b(?:iranian|iran's|iran’s|islamic republic of iran) navy\b", re.I)
@@ -973,6 +997,8 @@ def signature(m):
     return {"who": who, "nums": counts(m), "ord": ord_, "kd": sorted(kd),
             "super": "super" in kd or bool(_SUPER.search(en) or (fa and _SUPER_FA.search(fa))),
             "stop": bool(_STOP.search(en) or (fa and _STOP_FA.search(fa))),
+            "smug": bool((_SMUGGLE_EN.search(en) or (fa and _SMUGGLE_FA.search(fa)))
+                         and not (_HIT_EN.search(en) or (fa and _HIT_FA.search(fa)))),
             "ano": another(m) or bool(_MORE_EN.search(en) or (fa and _MORE_FA.search(fa))), "area": area(m, head=True)}
 
 
@@ -990,8 +1016,10 @@ def same_statement(a, b):
     count of ships, a super tanker, ships stopped."""
     if not a or not b or not _who_fits(a, b):
         return False
-    if a.get("area") and b.get("area") and a["area"] != b["area"]:
+    if a.get("area") and b.get("area") and not area_fits(a["area"], b["area"]):
         return False
+    if bool(a.get("smug")) != bool(b.get("smug")):
+        return False                                # smuggled fuel caught is not the tankers hit
     if not kinds_fit(frozenset(a.get("kd") or ()), frozenset(b.get("kd") or ())):
         return False
     if bool(a.get("ano")) != bool(b.get("ano")) and not (a["nums"] and b["nums"] and set(a["nums"]) & set(b["nums"])):
@@ -1009,7 +1037,9 @@ def other_statement(a, b):
     offending tanker" is not the IRGC's "two tankers and a tug" of the morning)."""
     if not a or not b:
         return False
-    if a.get("area") and b.get("area") and a["area"] != b["area"]:
+    if a.get("area") and b.get("area") and not area_fits(a["area"], b["area"]):
+        return True
+    if bool(a.get("smug")) != bool(b.get("smug")):
         return True
     if not kinds_fit(frozenset(a.get("kd") or ()), frozenset(b.get("kd") or ())):
         return True

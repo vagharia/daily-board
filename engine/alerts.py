@@ -18,6 +18,7 @@ from . import abroad_strike, deploy, evac, http, pullback, vessel
 from . import fronts
 from .index import zone as _zone_of
 from .cluster import _NEW_EN, _NEW_FA, abroad_mark, channel, gulf_key, gulf_main
+from .translate import fix_terms
 from .util import clip_sentence, fa_norm, log, now, truncate
 
 API = "https://api.telegram.org/bot{token}/{method}"
@@ -149,8 +150,41 @@ def send_all(state, token, subs, messages):
     return ok
 
 
-def _story(c):
-    fa = c.get("fa") or {}
+# A story that has been in the bulletin for hours can turn red with a report of now. Its headline may still be the one of
+# the morning: the alert then takes the headline of the report that brought the news (HEAD_OLD), never the old one. The
+# bulletin's own headline is not affected.
+HEAD_OLD = 2 * 3600          # the headline's report is this much older than the newest serious one
+
+
+def _fresh_head(c, translate=None):
+    """{"ti", "su"} in Persian from the newest serious report when the story's headline comes from a report over two
+    hours older, else None (also when an English one can't be translated)."""
+    red = [m for m in c["m"] if m.get("sev", 0) >= 70 and not {"denial", "past"} & set(m.get("flags") or [])]
+    red = [m for m in red if not channel(m)] or (red if all(channel(m) for m in c["m"]) else [])
+    if not red or (c.get("fixed") or {}).get("fa") or c.get("manual"):
+        return None
+    head = next((m for m in c["m"] if m["k"] == (c.get("fa_from") or c.get("en_from"))), None)
+    last = max(m["t"] for m in red)
+    if not head or last - head["t"] <= HEAD_OLD:
+        return None
+    new = sorted((m for m in red if last - m["t"] <= HEAD_OLD // 2), key=lambda m: (-m.get("rel", 0.6), m["t"]))
+    m = next((m for m in new if m.get("lang") == "fa"), None)
+    if m:
+        return {"ti": m["ti"], "su": m.get("su") or ""}
+    m = new[0]
+    en = [m.get("en_ti") or m["ti"], m.get("en_su") or m.get("su") or ""]
+    try:
+        out = translate([x for x in en if x]) if translate else {}
+    except Exception as e:  # noqa: BLE001
+        log("alert headline not translated:", str(e)[:80])
+        return None
+    if not out.get(en[0]):
+        return None
+    return {"ti": fix_terms(en[0], out[en[0]], "fa"), "su": fix_terms(en[1], out.get(en[1]) or "", "fa") if en[1] else ""}
+
+
+def _story(c, translate=None):
+    fa = _fresh_head(c, translate) or c.get("fa") or {}
     title = html.escape(fa.get("ti") or c.get("en", {}).get("ti", ""))
     summ = html.escape(clip_sentence(fa.get("su") or "", 230, 420))
     names = []
@@ -269,7 +303,7 @@ def _claim_told(x, said, first, w=None, fresh=False):
             continue                                 # it tells of what happened after that claim: another one
         y = _claim_of(k)
         dt = abs(first - t0)                         # a claim announced a little before or after this story began
-        if x.get("area") and y.get("area") and x["area"] != y["area"]:
+        if x.get("area") and y.get("area") and not vessel.area_fits(x["area"], y["area"]):
             continue
         if not vessel.kinds_fit(frozenset(x.get("kd") or ()), frozenset(y.get("kd") or ())):
             continue
@@ -402,19 +436,19 @@ def _sea_pick1(sea, c, t, quiet=False, first=None):
     sh = _ships(c)
     en, fa = _heads(c)
     if not mk and ar and (vessel._PLURAL_EN.search(en) or vessel._PLURAL_FA.search(fa)) and not another \
-            and any(_claim_of(k).get("area") in (ar, None) and abs(first - t0) <= CLAIM_VAGUE for k, t0 in claims.items()):
+            and any((not _claim_of(k).get("area") or vessel.area_fits(_claim_of(k)["area"], ar)) and abs(first - t0) <= CLAIM_VAGUE for k, t0 in claims.items()):
         return None                                  # "Tankers hit in Hormuz as Iran keeps up pressure": the claims retold
     inc = None
     if mk:
         inc = next((i for i in incs if i.get("mk") and vessel.same(i["mk"], mk) and first - i["t"] <= SEA_KEEP
                     and _ships_fit(i.get("sh") or {}, sh)), None)
         if not inc:
-            inc = next((i for i in reversed(incs) if not i.get("mk") and i.get("area") == ar and ar
+            inc = next((i for i in reversed(incs) if not i.get("mk") and ar and vessel.area_fits(i.get("area"), ar)
                         and 0 <= first - i["t0"] <= SEA_ADOPT and _ships_fit(i.get("sh") or {}, sh)), None)
             if inc:
                 inc["mk"] = mk                       # the place the first, vague report didn't give
     elif ar and not another:
-        inc = next((i for i in reversed(incs) if i.get("area") == ar and first - i.get("tm", i["t0"]) <= SEA_VAGUE
+        inc = next((i for i in reversed(incs) if vessel.area_fits(i.get("area"), ar) and first - i.get("tm", i["t0"]) <= SEA_VAGUE
                     and first - i["t0"] <= SEA_KEEP and _ships_fit(i.get("sh") or {}, sh)), None)
     if inc:
         sea["_inc"] = inc
@@ -833,7 +867,7 @@ def _zone_msg(state, index, t):
     return True
 
 
-def run(state, clusters, lights, index, first_run=False, flash_msgs=None, flash_keys=None, seen=None):
+def run(state, clusters, lights, index, first_run=False, flash_msgs=None, flash_keys=None, seen=None, translate=None):
     """flash_msgs: the main front's instant alerts (flash.py), sent first; flash_keys: reports they cover, whose
     stories don't also get the red-story alert."""
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
@@ -880,7 +914,7 @@ def run(state, clusters, lights, index, first_run=False, flash_msgs=None, flash_
     if not first_run:
         red_msg.sort(key=lambda c: -c["sev"])
         for c in red_msg[:4]:
-            msg = _story(c)
+            msg = _story(c, translate)
             if c["id"] in upd:
                 msg = msg.replace("🔴 <b>", "🔄 <b>به‌روزرسانی: ", 1)
             messages.append(msg)
